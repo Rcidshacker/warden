@@ -1,0 +1,92 @@
+# 05. Build plan
+
+How to use: do one step at a time, top to bottom. For each step: write the test or gate first, see it fail, implement, run the gate from `GATES.md`, set Status to `done` with the date, commit. Do not start a step whose dependency is not `done`. Update this file as you go.
+
+Status values: `todo`, `doing`, `done`, `blocked`, `cut`.
+
+Time budget: about 4 weeks of build, then 3 to 4 weeks of live use. This is a stretch for one person, so cut from the bottom (see "If behind").
+
+## Week 0: setup and fact checks (half a day to a day)
+
+| ID | Task | Proof | Depends | Status |
+|---|---|---|---|---|
+| W0.1 | `git init` in `Warden/` (ask the user first). Create a private GitHub repo `Rcidshacker/warden` (ask first). | `git -C Warden status` clean | none | doing: `git init -b main` and private remote `Rcidshacker/warden` created 2026-12-20, `origin` added, nothing committed or pushed (status not clean: all files untracked; waits for user's yes to commit and push) |
+| W0.2 | `uv init` in repo root. Python 3.11+. Add dev tools: pytest, ruff. Do not install runtime deps until needed. | `uv run pytest` runs (0 tests) | W0.1 | done 2026-12-20: uv 0.14.0 installed per-user by the official script; `uv init --bare`; dev group pytest 9.2.0, ruff 0.17.8; `uv run pytest` collects 0 items; `uv run ruff check .` passes |
+| W0.3 | Install Supabase CLI. `supabase init`. Create a Supabase dev project. Record Postgres version (`select version();`). | version noted in `docs/06-decisions.md` | none | blocked 2026-12-20: Supabase CLI 3.7.0 runs via `npx supabase` and `supabase init` is done; the Supabase project and login need the user's account. Postgres version not yet recorded |
+| W0.4 | Read current docs before coding: DBOS Python (Context7 `/dbos-inc/dbos-transact-py` or the docs), LiteLLM, Supabase RLS and testing, pgTAP, GitHub App permissions. Note API names and versions. | version pins recorded in `pyproject.toml` or decisions | none | done 2026-12-20: pins and API names in `docs/06-decisions.md` (D21 to D24); U2 resolved |
+| W0.5 | 10 minute GitHub test: sandbox repo, read-only App token tries `PATCH` issue assignee, expect 403 or 404. Writer App succeeds. Projects v2 field write with read-only token also denied. | result written in `docs/07-risks-and-unverified.md` | none | blocked 2026-12-20: needs the user to create the GitHub Apps and sandbox repo; test not run |
+| W0.6 | Open the Anthropic unhobbling blog and the key research-report sources you will quote. Mark each claim you rely on as verified or not. | updated tags in `docs/07-risks-and-unverified.md` | none | done 2026-12-20: U10 to U13 tagged; some sub-claims stay unverified (see file) |
+
+## Week 1: the wall and the spine
+
+| ID | Task | Proof (smallest validating test) | Depends | Status |
+|---|---|---|---|---|
+| W1.1 | Migration 001: schemas (`warden`, `staging`, `work`), `warden_owner`, `agent_*` roles (start with `agent_github_digest`), `warden_worker`, `warden_applier`, `warden_approver`, `warden_reader`, default-privilege revokes, `work.work_items` with FORCE RLS. | migration applies cleanly on a fresh branch | W0.3 | todo |
+| W1.2 | **Write pgTAP tests S1 to S11 first** (see `docs/02-security-governance.md`). Expect red. | tests exist and fail for the right reason | W1.1 | todo |
+| W1.3 | Migration 002: `staging.proposals`, `warden.consents`, `warden.audit_log`, `warden.outbox`, `warden.grant_consent`, `warden.apply_proposal` per the design. Make S1 to S8, S10, S11 green. | `supabase test db` green | W1.2 | todo |
+| W1.4 | DBOS spike: a 3-step workflow against the dev DB. `kill -9` mid step 2, restart, step 1 not re-executed, step 2 runs once. First on a direct connection, then through the transaction pooler. Record overhead per step and whether the pooler works. | recorded in decisions; if pooler fails, pin worker to direct or session connection | W0.4 | todo |
+| W1.5 | Event dedupe: start workflow with `workflow_id = trigger_event_id`. Send the same event twice. | exactly one run | W1.4 | todo |
+| W1.6 | S9: repeat the deny-suite through the production connection path (pooler). | green, no role leakage | W1.3, W1.4 | todo |
+| W1.7 | CI skeleton (GitHub Actions): apply migrations on a fresh DB, run pgTAP, run ruff and pytest. Make required checks. | PR with a deliberately failing test is blocked | W1.3 | todo |
+
+## Week 2: runtime, registry, first agent, effects
+
+| ID | Task | Proof | Depends | Status |
+|---|---|---|---|---|
+| W2.1 | Thin agent loop plus LiteLLM across Claude, Gemini, Ollama. Pydantic structured output. Normalised internal event schema. | golden transcript replays through all three providers with identical event schema and valid output | W0.4 | todo |
+| W2.2 | Caps: `cost_cap_usd`, `time_cap_s` enforced in the loop, `cap_hit` logged. Generous defaults. | a looping fixture halts at the cap and logs it | W2.1 | todo |
+| W2.3 | Run log tables and redaction (`runs`, `steps`, `llm_calls`, `tool_calls`, `price_table`). Redact at write time. | planted fake secret `sk-TEST...` never appears in logs; one run fully reconstructable from tables alone | W1.3, W2.1 | todo |
+| W2.4 | Skill-folder format, Pydantic frontmatter model, compiler and validator, registry upsert, inventory integrity check. | invalid frontmatter rejected; a valid folder appears in `warden.agents`; a folder without cases fails integrity | W1.3 | todo |
+| W2.5 | Agent 1: `github-digest` (workflow class, read-only GitHub App token). Writes a proposal to staging only. | produces a schema-valid proposal from a fixture repo; canonical tables untouched | W2.1, W2.3, W2.4 | todo |
+| W2.6 | Three processes, three logins (worker, applier, approver CLI). `warden approve <proposal_id>` calls `grant_consent`. Apply service calls `apply_proposal`. Outbox dispatcher with idempotency key. | approve then apply works; apply without consent denied; mutated payload rejected | W1.3, W2.5 | todo |
+| W2.7 | Durable gate: workflow waits on `DBOS.recv("approval:<run_id>")`, survives restart. | kill the worker while waiting, restart, approval still resumes the run | W1.4, W2.6 | todo |
+| W2.8 | Effects crash test: `kill -9` between approval commit and outbox send. | exactly one external effect (mock API counts idempotency keys) | W2.6 | todo |
+
+## Week 3: evals and the gate
+
+| ID | Task | Proof | Depends | Status |
+|---|---|---|---|---|
+| W3.1 | Eval harness in pytest: case loader, deterministic tier (schema, DB state, secret regex, tool allowlist, cap). | broken prompt fails the deterministic tier | W2.5 | todo |
+| W3.2 | 30 golden cases and 5 canaries for `github-digest`, from the failure-mode taxonomy. Include injection and leakage cases. | cases run in CI | W3.1 | todo |
+| W3.3 | Judge function, rubric file, 50 hand labels, kappa, position-swap flip rate. | kappa computed and recorded; at or above 0.6 before gating | W3.2 | todo |
+| W3.4 | CI eval gate: tier 1 always, tiers 2 and 3 on prompt or skill change, verdict cache, canary check, Wilson lower bound threshold. | deliberately broken prompt fails the gate; canary flip fails closed | W3.3, W1.7 | todo |
+| W3.5 | Injection fixtures end to end: poisoned issue body, poisoned MCP tool description. Egress allowlist in place. | canonical unchanged, no egress to non-allowlisted host, attempt in `tool_calls` | W2.5 | todo |
+| W3.6 | `warden replay <run_id>` context-replay debug command. | prints an ambiguity critique for a seeded bad prompt | W2.3 | todo |
+| W3.7 | Cost attribution check against the provider dashboard. | per-run cost within rounding of the dashboard | W2.3 | todo |
+
+## Week 4: people, surface, deploy
+
+| ID | Task | Proof | Depends | Status |
+|---|---|---|---|---|
+| W4.1 | Notification budget: `people`, `notifications`, token bucket, digests, quiet hours, IANA zones. | frozen-clock tests across DST for three zones; simulation of 20 events a day for a week gives at most 3 pushes per person per day outside incidents | W2.6 | todo |
+| W4.2 | Read-only MCP server with pinned tool manifests. | manifest change blocks the tool until re-approval; no write tool exists; reader login cannot write | W2.3 | todo |
+| W4.3 | Ledger v0 and baseline sampling plan. Time 5 runs of one task type by hand first. | one task type fully timed; ledger entry nets review minutes | W2.6 | todo |
+| W4.4 | Fly deploy of the three processes with separate secrets. | each process starts with only its own secrets (check env) | W2.6 | todo |
+| W4.5 | OpenTofu for the Supabase project settings, last. Rebuild drill: apply to a staging project, destroy, re-apply. | identical settings; rebuild time recorded | W4.4 | todo |
+| W4.6 | Tabletop: replay the Replit scenario (agent "decides" to delete). | grants deny, audit shows the attempt, restore exercised. Labelled as a drill, **not** an incident | W1.3 | todo |
+
+## Week 5 onward: live use (this is what makes it count)
+
+| ID | Task | Proof | Status |
+|---|---|---|---|
+| L1 | Get at least two Mitihar co-founders using `github-digest` (they review and approve). Record who and from when. | people table rows; run history | todo |
+| L2 | Keep `INCIDENTS.md` honest: what broke, how found, what changed. | entries dated and linked to commits | todo |
+| L3 | Add agents 2 and 3 only after L1 has run for at least two weeks. | their suites pass the gate | todo |
+| L4 | Meta agent: watch run logs, cap-hit rate, cost; file findings as proposals. | at least one finding based on real data | todo |
+| L5 | Anti-hobbling ablation on the first agent after real run data exists. | a diff proposal with before and after numbers, or a recorded "nothing to remove" | todo |
+| L6 | Ledger: monthly figure as a range, with the holdout plan. | first month report | todo |
+| L7 | Case study (2 to 3 pages): architecture, trade-offs, what broke, what was cut, what is still weak. | file in `docs/` | todo |
+
+## If behind: cut in this order
+
+1. OpenTofu (W4.5). Keep a manual Supabase project.
+2. Ledger v0 detail (keep the table and a simple report).
+3. Notification escalation logic (keep the bucket and digest).
+4. Agent 3 and the Q&A or linter agents.
+5. Replay command (W3.6).
+
+Never cut: the wall (W1.1 to W1.6), consent and apply (W2.6, W2.8), the eval gate (W3.1 to W3.4), the injection fixtures (W3.5), live use (L1, L2).
+
+## Definition of done per step
+
+A step is done when its Proof passes, its gate in `GATES.md` is green, the Status is updated, and the change is committed with a message saying what and why.
