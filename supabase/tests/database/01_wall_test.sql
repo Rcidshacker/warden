@@ -48,7 +48,7 @@ select is_empty(
 
 -- ---- setup (as the migration user, who bypasses RLS) -------------------------------------
 set local role warden_owner;
-insert into work.work_items (id, title, status) values ('00000000-0000-0000-0000-000000000001', 'seed', 'open');
+insert into work.work_items (id, external_ref, title, status) values ('00000000-0000-0000-0000-000000000001', 'seed', 'seed', 'open');
 reset role;
 grant agent_github_digest to postgres with set true, inherit false;  -- test-only
 grant usage on schema extensions to agent_github_digest, warden_owner;  -- test-only: lets the role call pgTAP

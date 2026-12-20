@@ -18,6 +18,8 @@ def _table():
     try:
         c = psycopg.connect(LOG_URL, autocommit=True, connect_timeout=3)
     except psycopg.OperationalError as e:
+        if os.environ.get("CI"):  # in CI a missing database must fail, not hide as a skip
+            pytest.fail(f"database not reachable in CI: {e}")
         pytest.skip(f"database not reachable: {e}")
     c.execute("create table if not exists public.spike_events (id bigserial primary key, wid text, step text, event text)")
     yield

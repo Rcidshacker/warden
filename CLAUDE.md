@@ -26,6 +26,7 @@ Stack: Python 3.11+ (uv), Supabase Postgres, DBOS Transact, LiteLLM SDK, Pydanti
 10. **Do not reuse `mcp-signature-firewall`.** It did not work for the user. Do not build on it or cite it as working.
 11. **Do not use `../Sale_Agent_assignment/`.** It is a private take-home. It must not appear in any file, demo or log here.
 12. **Never name the two hospitals** that have a signed agreement with Mitihar, in any file here.
+13. **Review every finished phase before the next one starts.** When a phase (a week in `docs/05-build-plan.md`) is done, run the review skills available in the session over all code written in it, then report the findings before fixing them. At minimum: `ponytail:ponytail-audit`, `ponytail:ponytail-review`, `/security-review` and `/code-review`. Add any other relevant skill that is installed. Record what was run and what it found in `docs/09-review-findings.md`, then fix and re-run the affected gates. Do not start the next phase until this is done. This is a per-phase review, so it does not conflict with rule 9 (no per-step loops).
 
 ## How the user works
 

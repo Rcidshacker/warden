@@ -30,3 +30,23 @@ A review of `docs/research/warden-research-report.md` (ponytail-review, 2026-12-
 ## Checked and found correct
 
 The Wilson lower-bound examples (37 of 40 gives about 80.0 percent, 185 of 200 gives about 88.0 percent) were recomputed and match. The storage figure was slightly off (about 108 MB a day, not 114).
+
+# Week 1 code review (2026-12-20)
+
+Run under rule 13 in `CLAUDE.md`. Reviews run: `ponytail:ponytail-audit` (all Week 0-1 code) and `/security-review` (full files, no pending diff). `ponytail-review` and `/code-review` were not run yet. The security review found nothing high-confidence. The assistant ran both reviews and wrote the code, so they are not an independent audit.
+
+| # | Finding | Status |
+|---|---|---|
+| 1 | Repo is public and exposes the project ref and role names; the `postgres` password was user-chosen | Open: rotate to a generated password (needs the user's yes) |
+| 2 | A proposal without `external_ref` inserted a duplicate row on every apply | Fixed: `external_ref` is `not null` (migration `20261220163551`), test added |
+| 3 | A proposal with an expired or failed approval was stuck; nothing could reject | Fixed: `grant_consent` re-approves when no live consent exists; new `reject_proposal`; 8 tests |
+| 4 | Agent could set `created_at` and `proposal_id`, and send any payload size | Fixed: column-level insert grant and a 64 KB check; 3 tests |
+| 5 | Single-use consent test passed because of the status, not `used_at` | Fixed: new test forces status back to approved |
+| 6 | No tests for TTL limits, double consent, bad kind, or the applier, approver and reader grants | Fixed: 26 new pgTAP tests (68 total) |
+| 7 | CI could pass while skipping every DB test | Fixed: DB-unreachable fails when `CI` is set; `pytest -rs`. The 6 pooler tests still skip in CI (they need hosted passwords) |
+| 8 | CI used whatever Supabase CLI was newest | Fixed: pinned to 3.7.0 |
+| 9 | Secrets scan missed common key formats and skipped `docs/` | Fixed: wider patterns, `docs/` scanned; checked against a synthetic positive |
+| 10 | Worker output pipe was never drained during the wait | Fixed: output goes to a temp file |
+| 11-13 | Dead `bench` mode; no job timeouts; actions pinned by tag | Not done (nice to have) |
+
+Evidence: local `supabase db reset` then `supabase test db` passes 68 of 68. With four guards weakened on purpose (`used_at` check, column grant, size check, live-consent check), the matching 5 tests failed; the guards were then restored and all 68 pass. `uv run pytest` with `CI=true`: 2 passed, 6 skipped. Not yet applied to hosted `warden-dev`.

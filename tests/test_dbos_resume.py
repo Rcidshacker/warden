@@ -6,6 +6,7 @@ WARDEN_SPIKE_DB_URL points DBOS at another database (for example a pooled connec
 import os
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -29,6 +30,8 @@ def _table():
     try:
         c = psycopg.connect(LOG_URL, autocommit=True, connect_timeout=3)
     except psycopg.OperationalError as e:
+        if os.environ.get("CI"):  # in CI a missing database must fail, not hide as a skip
+            pytest.fail(f"database not reachable in CI: {e}")
         pytest.skip(f"database not reachable: {e}")
     c.execute("create table if not exists public.spike_events (id bigserial primary key, wid text, step text, event text)")
     yield
@@ -36,24 +39,32 @@ def _table():
     c.close()
 
 
-def _run(*args: str, hang: bool = False) -> subprocess.Popen:
+def _run(*args: str, hang: bool = False):
+    """Start the worker. Output goes to a temp file, so a chatty worker can never fill a pipe and block."""
     env = {**os.environ, "SPIKE_HANG": "1" if hang else "0", "WARDEN_SPIKE_DB_URL": DB_URL, "WARDEN_SPIKE_LOG_URL": LOG_URL}
-    return subprocess.Popen([sys.executable, WORKER, *args], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    out = tempfile.TemporaryFile("w+", encoding="utf-8")  # noqa: SIM115 - must outlive this function; deleted when closed or collected
+    return subprocess.Popen([sys.executable, WORKER, *args], env=env, stdout=out, stderr=subprocess.STDOUT, text=True), out
+
+
+def _finish(p: subprocess.Popen, out, timeout: int) -> str:
+    p.wait(timeout=timeout)
+    out.seek(0)
+    return out.read()
 
 
 def test_kill_during_step2_resumes_without_rerunning_step1():
     wid = f"spike-{uuid.uuid4()}"
-    p = _run("start", wid, hang=True)
+    p, out_file = _run("start", wid, hang=True)
     deadline = time.time() + 180
     while time.time() < deadline and _counts(wid).get(("2", "start"), 0) < 1:
         time.sleep(0.3)
     started = _counts(wid).get(("2", "start"), 0) == 1
     p.kill()  # hard kill, no cleanup (TerminateProcess on Windows, SIGKILL elsewhere)
-    out0 = p.communicate(timeout=15)[0]
+    out0 = _finish(p, out_file, 15)
     assert started, "step 2 never started:\n" + out0[-2000:]
 
-    r = _run("recover", wid)
-    out, _ = r.communicate(timeout=240)
+    r, r_out = _run("recover", wid)
+    out = _finish(r, r_out, 240)
     assert "RESULT onetwothree" in out, out
 
     c = _counts(wid)

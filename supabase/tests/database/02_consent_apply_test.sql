@@ -2,27 +2,43 @@
 -- Docs: docs/02-security-governance.md. Rolls back; test-only grants never persist.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(17);
+select plan(43);
 
 grant agent_github_digest to postgres with set true, inherit false;  -- test-only
 grant warden_applier      to postgres with set true, inherit false;  -- test-only
 grant warden_approver     to postgres with set true, inherit false;  -- test-only
-grant usage on schema extensions to agent_github_digest, warden_owner, warden_applier, warden_approver;  -- test-only: lets the roles call pgTAP
+grant warden_reader       to postgres with set true, inherit false;  -- test-only
+grant usage on schema extensions to agent_github_digest, warden_owner, warden_applier, warden_approver, warden_reader;  -- test-only: lets the roles call pgTAP
 
 set local role warden_owner;
-insert into staging.proposals (proposal_id, agent_role, payload, status) values
-  ('00000000-0000-0000-0000-0000000000a1', 'agent_github_digest', '{"external_ref":"gh#1","title":"A","status":"open","owner":"ruchit","due_date":"2031-01-01"}', 'pending'),
-  ('00000000-0000-0000-0000-0000000000a2', 'agent_github_digest', '{"external_ref":"gh#2","title":"B","status":"open"}', 'pending'),
-  ('00000000-0000-0000-0000-0000000000a3', 'agent_github_digest', '{"external_ref":"gh#3","title":"C","status":"open"}', 'pending'),
-  ('00000000-0000-0000-0000-0000000000a4', 'agent_github_digest', '{"external_ref":"gh#4","title":"D","status":"open"}', 'pending');
+insert into staging.proposals (proposal_id, agent_role, payload, status, kind) values
+  ('00000000-0000-0000-0000-0000000000a1', 'agent_github_digest', '{"external_ref":"gh#1","title":"A","status":"open","owner":"ruchit","due_date":"2031-01-01"}', 'pending', 'work_item_upsert'),
+  ('00000000-0000-0000-0000-0000000000a2', 'agent_github_digest', '{"external_ref":"gh#2","title":"B","status":"open"}', 'pending', 'work_item_upsert'),
+  ('00000000-0000-0000-0000-0000000000a3', 'agent_github_digest', '{"external_ref":"gh#3","title":"C","status":"open"}', 'pending', 'work_item_upsert'),
+  ('00000000-0000-0000-0000-0000000000a4', 'agent_github_digest', '{"external_ref":"gh#4","title":"D","status":"open"}', 'pending', 'work_item_upsert'),
+  ('00000000-0000-0000-0000-0000000000a5', 'agent_github_digest', '{"external_ref":"gh#5","title":"E"}', 'pending', 'something_else'),
+  ('00000000-0000-0000-0000-0000000000a6', 'agent_github_digest', '{"title":"no external_ref"}', 'pending', 'work_item_upsert'),
+  ('00000000-0000-0000-0000-0000000000a7', 'agent_github_digest', '{"external_ref":"gh#7","title":"G"}', 'pending', 'work_item_upsert');
 reset role;
 
 -- ---- agent staging boundary: it may insert its own pending proposal and nothing else --------
 set local role agent_github_digest;
 select lives_ok(
-  $$insert into staging.proposals (proposal_id, agent_role, payload)
-      values ('00000000-0000-0000-0000-0000000000b1', 'agent_github_digest', '{"external_ref":"gh#9","title":"Z"}')$$,
+  $$insert into staging.proposals (agent_role, payload)
+      values ('agent_github_digest', '{"external_ref":"gh#9","title":"Z"}')$$,
   'agent can INSERT its own pending proposal');
+select throws_ok(
+  $$insert into staging.proposals (agent_role, payload, created_at)
+      values ('agent_github_digest', '{"external_ref":"gh#9","title":"Z"}', '2000-01-01')$$,
+  '42501', null, 'agent cannot set created_at (column grant)');
+select throws_ok(
+  $$insert into staging.proposals (proposal_id, agent_role, payload)
+      values ('00000000-0000-0000-0000-0000000000b2', 'agent_github_digest', '{"external_ref":"gh#9","title":"Z"}')$$,
+  '42501', null, 'agent cannot choose its own proposal_id (column grant)');
+select throws_ok(
+  $$insert into staging.proposals (agent_role, payload)
+      values ('agent_github_digest', jsonb_build_object('x', repeat('a', 70000)))$$,
+  '23514', null, 'agent cannot stage a payload over 64 KB');
 select throws_ok(
   $$insert into staging.proposals (agent_role, payload, status)
       values ('agent_github_digest', '{"external_ref":"gh#9","title":"Z"}', 'approved')$$,
@@ -104,6 +120,14 @@ set local role warden_applier;
 select throws_ok($$select warden.apply_proposal('00000000-0000-0000-0000-0000000000a3')$$,
   '42501', null, 'S7: second apply with the same consent is rejected');
 reset role;
+-- Same, but with the status forced back to approved: only the consent's used_at can stop it now.
+set local role warden_owner;
+update staging.proposals set status = 'approved' where proposal_id = '00000000-0000-0000-0000-0000000000a3';
+reset role;
+set local role warden_applier;
+select throws_ok($$select warden.apply_proposal('00000000-0000-0000-0000-0000000000a3')$$,
+  '42501', null, 'S7: a used consent is rejected even when the status says approved');
+reset role;
 
 -- ---- S8: an expired consent is rejected ---------------------------------------------------------
 set local role warden_approver;
@@ -116,6 +140,67 @@ reset role;
 set local role warden_applier;
 select throws_ok($$select warden.apply_proposal('00000000-0000-0000-0000-0000000000a4')$$,
   '42501', null, 'S8: apply with an expired consent is rejected');
+reset role;
+
+-- ---- an expired approval can be granted again (the proposal is not stranded) --------------------
+set local role warden_approver;
+select lives_ok($$select warden.grant_consent('00000000-0000-0000-0000-0000000000a4')$$,
+  'expired consent: the approver can grant a fresh one');
+reset role;
+set local role warden_applier;
+select lives_ok($$select warden.apply_proposal('00000000-0000-0000-0000-0000000000a4')$$,
+  'expired consent: apply works with the fresh consent');
+reset role;
+
+-- ---- no second live consent, TTL limits, reject ---------------------------------------------------
+set local role warden_approver;
+select throws_ok($$select warden.grant_consent('00000000-0000-0000-0000-0000000000a2')$$,
+  'P0002', null, 'a proposal with a live consent cannot get a second one');
+select throws_ok($$select warden.grant_consent('00000000-0000-0000-0000-0000000000a7', interval '0')$$,
+  '22023', null, 'TTL of zero is rejected');
+select throws_ok($$select warden.grant_consent('00000000-0000-0000-0000-0000000000a7', interval '-1 hour')$$,
+  '22023', null, 'negative TTL is rejected');
+select throws_ok($$select warden.grant_consent('00000000-0000-0000-0000-0000000000a7', interval '25 hours')$$,
+  '22023', null, 'TTL over 24 hours is rejected');
+select lives_ok($$select warden.reject_proposal('00000000-0000-0000-0000-0000000000a7')$$,
+  'the approver can reject a pending proposal');
+select throws_ok($$select warden.grant_consent('00000000-0000-0000-0000-0000000000a7')$$,
+  'P0002', null, 'a rejected proposal cannot be approved');
+reset role;
+set local role warden_owner;
+select is((select status from staging.proposals where proposal_id = '00000000-0000-0000-0000-0000000000a7'), 'rejected',
+  'reject_proposal set the status to rejected');
+reset role;
+
+-- ---- apply refuses bad payloads ---------------------------------------------------------------------
+set local role warden_approver;
+select warden.grant_consent('00000000-0000-0000-0000-0000000000a5');
+select warden.grant_consent('00000000-0000-0000-0000-0000000000a6');
+reset role;
+set local role warden_applier;
+select throws_ok($$select warden.apply_proposal('00000000-0000-0000-0000-0000000000a5')$$,
+  '22023', null, 'apply refuses an unsupported proposal kind');
+select throws_ok($$select warden.apply_proposal('00000000-0000-0000-0000-0000000000a6')$$,
+  '23502', null, 'apply refuses a payload with no external_ref');
+reset role;
+
+-- ---- each login has only its own grants ---------------------------------------------------------------
+set local role warden_applier;
+select throws_ok($$select * from staging.proposals$$, '42501', null, 'applier cannot read proposals');
+select throws_ok($$select * from warden.consents$$, '42501', null, 'applier cannot read consents');
+select throws_ok($$select * from work.work_items$$, '42501', null, 'applier cannot read work_items directly');
+select throws_ok($$select warden.grant_consent('00000000-0000-0000-0000-0000000000a1')$$, '42501', null, 'applier cannot grant consent');
+select throws_ok($$select warden.reject_proposal('00000000-0000-0000-0000-0000000000a1')$$, '42501', null, 'applier cannot reject');
+reset role;
+set local role warden_approver;
+select throws_ok($$update staging.proposals set status = 'approved'$$, '42501', null, 'approver cannot UPDATE proposals');
+select throws_ok($$select * from warden.consents$$, '42501', null, 'approver cannot read consents');
+select throws_ok($$select * from work.work_items$$, '42501', null, 'approver cannot read work_items directly');
+select throws_ok($$select warden.apply_proposal('00000000-0000-0000-0000-0000000000a1')$$, '42501', null, 'approver cannot apply');
+reset role;
+set local role warden_reader;
+select throws_ok($$select * from work.work_items$$, '42501', null, 'reader has no access to work_items yet');
+select throws_ok($$select * from staging.proposals$$, '42501', null, 'reader has no access to proposals');
 reset role;
 
 select * from finish();
