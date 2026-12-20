@@ -33,6 +33,8 @@ Format: ID, date, decision, why, rejected alternatives, status. Add new rows at 
 
 | D27 | 2026-12-20 | Migrations and pgTAP tests live in `supabase/migrations/` and `supabase/tests/`, the Supabase CLI default. The empty `db/` folders are left in place until the user agrees to delete them. | CLI expects these paths; avoids custom config. Resolves flag (1) below. Local DB runs through the user's Kiri container runtime (`DOCKER_HOST=npipe:////./pipe/kiri`), not Docker Desktop. | `db/` plus CLI config | accepted |
 
+| D28 | 2026-12-20 | Closes O2. `payload_sha256` = hex sha256 of `payload::text` (jsonb text form), recomputed inside `grant_consent` and `apply_proposal` from the locked staging row. No generated column (a `jsonb::text` generation expression is not guaranteed immutable). Approver identity is `session_user`. Consent TTL default 1 hour, max 24 hours. | Matches docs/02: the caller never supplies a hash. | caller-supplied hash, generated column | accepted |
+
 Flags for the user (not decisions yet): (1) `docs/05` and `CLAUDE.md` name `db/migrations/` and `db/tests/`, but Supabase CLI expects `supabase/migrations/` and `supabase/tests/`. Decide in week 1 (move paths in docs, or configure). (2) `uv` created the venv on CPython 3.14.9; `dbos` 3.9.0 was only import-tested on 3.12. Consider pinning `.python-version` to 3.12 before W1.4.
 
 ## Open decisions (close them, write the answer above)
