@@ -76,6 +76,7 @@ Time budget: about 4 weeks of build, then 3 to 4 weeks of live use. This is a st
 | L5 | Anti-hobbling ablation on the first agent after real run data exists. | a diff proposal with before and after numbers, or a recorded "nothing to remove" | todo |
 | L6 | Ledger: monthly figure as a range, with the holdout plan. | first month report | todo |
 | L7 | Case study (2 to 3 pages): architecture, trade-offs, what broke, what was cut, what is still weak. | file in `docs/` | todo |
+| L8 | Final-week password rotation (D30): reset the `postgres` password in the Supabase dashboard (the SQL route is refused: "Only superusers can alter privileged roles"), then regenerate the `warden_worker/applier/approver/reader` login passwords. Update the git-ignored `.env` only, never chat or the repo. | every login re-tested with the new value; old values fail | todo |
 
 ## If behind: cut in this order
 
