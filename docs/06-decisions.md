@@ -1,4 +1,4 @@
-﻿# 06. Decisions log
+# 06. Decisions log
 
 Format: ID, date, decision, why, rejected alternatives, status. Add new rows at the bottom. Reverse a decision by adding a new row, not by editing the old one.
 
@@ -36,6 +36,8 @@ Format: ID, date, decision, why, rejected alternatives, status. Add new rows at 
 | D28 | 2026-12-20 | Closes O2. `payload_sha256` = hex sha256 of `payload::text` (jsonb text form), recomputed inside `grant_consent` and `apply_proposal` from the locked staging row. No generated column (a `jsonb::text` generation expression is not guaranteed immutable). Approver identity is `session_user`. Consent TTL default 1 hour, max 24 hours. | Matches docs/02: the caller never supplies a hash. | caller-supplied hash, generated column | accepted |
 
 | D29 | 2026-12-20 | DBOS spike findings (local DB, direct connection, dbos 3.9.0). (1) Python pinned to 3.12 via .python-version; runtime deps pinned in pyproject.toml: dbos==3.9.0, psycopg[binary]==3.3.10. (2) After kill -9 mid step 2, a restarted process with the same code recovers the workflow: step 1 is not re-executed, the killed step 2 runs again and completes once. Steps are at-least-once, so external effects need idempotency keys (W2.8). (3) DBOS derives an application version from a hash of the workflow code; recovery only picks up workflows of the same version, so a code change while a run is pending leaves it on the old version. Plan deploys to drain or keep the old version running. (4) Mean overhead 5.12 ms per step with a local DB; hosted latency not measured yet. (5) Docs say session mode or direct only, not transaction mode: pooler result still open (U1). | W1.4 and W1.5. | none | accepted |
+
+| D30 | 2026-12-20 | Login-role passwords for warden-dev are generated randomly by the assistant, stored only in git-ignored .env (WARDEN_<ROLE>_DB_PASSWORD) and never printed. Replaces the earlier rule that the user types DB passwords. All are rotated at project end (add to final-week checklist). Worker connects through the session-mode pooler (port 5432). | User finds passwords hard to manage and approved this in chat. | user-typed passwords | accepted |
 
 Flags for the user (not decisions yet): (1) `docs/05` and `CLAUDE.md` name `db/migrations/` and `db/tests/`, but Supabase CLI expects `supabase/migrations/` and `supabase/tests/`. Decide in week 1 (move paths in docs, or configure). (2) `uv` created the venv on CPython 3.14.9; `dbos` 3.9.0 was only import-tested on 3.12. Consider pinning `.python-version` to 3.12 before W1.4.
 

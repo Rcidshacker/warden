@@ -44,7 +44,7 @@ def _run(*args: str, hang: bool = False) -> subprocess.Popen:
 def test_kill_during_step2_resumes_without_rerunning_step1():
     wid = f"spike-{uuid.uuid4()}"
     p = _run("start", wid, hang=True)
-    deadline = time.time() + 60
+    deadline = time.time() + 180
     while time.time() < deadline and _counts(wid).get(("2", "start"), 0) < 1:
         time.sleep(0.3)
     started = _counts(wid).get(("2", "start"), 0) == 1
@@ -53,7 +53,7 @@ def test_kill_during_step2_resumes_without_rerunning_step1():
     assert started, "step 2 never started:\n" + out0[-2000:]
 
     r = _run("recover", wid)
-    out, _ = r.communicate(timeout=90)
+    out, _ = r.communicate(timeout=240)
     assert "RESULT onetwothree" in out, out
 
     c = _counts(wid)
