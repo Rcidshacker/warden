@@ -45,8 +45,8 @@ Ruchit directs AI coding agents (Claude Code) and does not hand-type code. Prefe
 |---|---|
 | `docs/` | Plan, architecture, security, evals, decisions, references |
 | `docs/research/` | Source material: research report, Anthropic unhobbling guide (PDF), video notes, posting snapshot |
-| `db/migrations/` | Versioned SQL, applied by Supabase CLI (`supabase db push`) |
-| `db/tests/` | pgTAP tests (`supabase test db`) |
+| `supabase/migrations/` | Versioned SQL, applied by Supabase CLI (`supabase db push`). Replaces the empty `db/migrations/` (decision D27) |
+| `supabase/tests/` | pgTAP tests (`supabase test db`). Replaces the empty `db/tests/` (D27) |
 | `src/warden/` | Python package: runtime, registry compiler, worker, apply service, MCP server |
 | `skills/` | One folder per registered agent (`SKILL.md` + fixtures) |
 | `evals/golden/`, `evals/canaries/` | Eval cases and judge-calibration canaries |
