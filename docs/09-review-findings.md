@@ -50,3 +50,20 @@ Run under rule 13 in `CLAUDE.md`. Reviews run: `ponytail:ponytail-audit` (all We
 | 11-13 | Dead `bench` mode; no job timeouts; actions pinned by tag | Not done (nice to have) |
 
 Evidence: local `supabase db reset` then `supabase test db` passes 68 of 68. With four guards weakened on purpose (`used_at` check, column grant, size check, live-consent check), the matching 5 tests failed; the guards were then restored and all 68 pass. `uv run pytest` with `CI=true`: 2 passed, 6 skipped. Not yet applied to hosted `warden-dev`.
+
+## Week 0-1 second pass (2026-12-20): `ponytail:ponytail-review` and `/code-review`
+
+Both run over the whole Week 0-1 tree, read-only, by the assistant that wrote the code (not an independent audit). Findings reported, then fixed or decided (see the table). Local `db reset` then `supabase test db`: 76 of 76 pass (51 in file 02); ruff clean; `CI=true pytest` 2 passed, 6 skipped. The new migration `20261220181000` is not yet applied to hosted `warden-dev`. Update on the table above: the earlier review-fixes migration `20261220163551` is applied to hosted `warden-dev`; hosted pgTAP passes 68 of 68 and `pytest` passes 8 (pooler tests included). The `postgres` password rotation (finding 1 above) failed over SQL ("Only superusers can alter privileged roles") and is deferred to the final week as `L8` in `docs/05-build-plan.md`.
+
+| # | Finding | Source | Status |
+|---|---|---|---|
+| A | `apply_proposal` upsert overwrites `owner`, `due_date` and `status` with NULL or `open` when the payload omits them; the update path has no test | both | Fixed: migration `20261220181000` keeps unnamed keys; 2 tests |
+| B | Proposals never go stale: a pending proposal can be approved months later and overwrite newer edits; status `expired` is never set | both | Fixed (D31): approval refuses proposals older than 7 days; `expired` status removed; 2 tests |
+| C | `grant_consent` approves proposals `apply_proposal` can never apply (unsupported kind, bad date or status); failed applies are not audited | code-review | Fixed: `grant_consent` checks kind, keys, status, date; 3 tests. Apply-failure audit not added (a raise rolls back its own audit row) |
+| D | `reject_proposal` leaves the live consent unused until it expires | code-review | Fixed: reject ends open consents; 1 test |
+| E | Approver identity is always the shared `warden_approver` login, so audit cannot name the person | code-review | Decided (D32): keep the shared login until L1, then one login per person; tracked as O7 |
+| F | Deny tests assert only code 42501, which "permission denied" and "no valid consent" share; same in the pooler apply test | both | Fixed: expected messages in pgTAP and pooler tests |
+| G | `lint-and-unit` runs no unit tests; no job timeouts; actions pinned by tag | both | Fixed: timeouts and SHA pins. Job not renamed: `lint-and-unit` is a required check name |
+| H | Duplicate fixture and constants in two Python test files; dead `bench` mode in the spike worker | both | Fixed: `tests/conftest.py`; `bench` mode deleted |
+
+Not checked in this pass: hosted dashboard settings, the `docs/` text, and any concurrency test with two real sessions.

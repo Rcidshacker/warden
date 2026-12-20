@@ -4,7 +4,6 @@ Run as a subprocess by tests/test_dbos_resume.py. Modes:
   start <workflow_id>   start the workflow (set SPIKE_HANG=1 to hang inside step 2) and wait
   recover <workflow_id> launch only; DBOS recovers the pending workflow; wait for its result
   dedupe <event_id>     start the workflow twice with workflow_id = event_id
-  bench <n>             run n workflows of 3 no-op steps and print mean ms per step
 """
 import os
 import sys
@@ -50,16 +49,6 @@ def spike_workflow(wid: str) -> str:
     return step1(wid) + step2(wid) + step3(wid)
 
 
-@DBOS.step()
-def noop() -> int:
-    return 1
-
-
-@DBOS.workflow()
-def bench_workflow() -> int:
-    return noop() + noop() + noop()
-
-
 def main() -> None:
     mode, arg = sys.argv[1], sys.argv[2]
     config: DBOSConfig = {"name": "warden-spike", "system_database_url": DB_URL}
@@ -77,13 +66,6 @@ def main() -> None:
             with SetWorkflowID(arg):
                 handle = DBOS.start_workflow(spike_workflow, arg)
         print("RESULT", handle.get_result(), flush=True)
-    elif mode == "bench":
-        n = int(arg)
-        t0 = time.perf_counter()
-        for _ in range(n):
-            bench_workflow()
-        ms = (time.perf_counter() - t0) * 1000 / (n * 3)
-        print(f"BENCH_MS_PER_STEP {ms:.2f}", flush=True)
     DBOS.destroy()
 
 

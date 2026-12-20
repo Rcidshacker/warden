@@ -39,6 +39,10 @@ Format: ID, date, decision, why, rejected alternatives, status. Add new rows at 
 
 | D30 | 2026-12-20 | Login-role passwords for warden-dev are generated randomly by the assistant, stored only in git-ignored .env (WARDEN_<ROLE>_DB_PASSWORD) and never printed. Replaces the earlier rule that the user types DB passwords. All are rotated at project end (add to final-week checklist). Worker connects through the session-mode pooler (port 5432). | User finds passwords hard to manage and approved this in chat. | user-typed passwords | accepted |
 
+| D31 | 2026-12-20 | Stale proposals: `grant_consent` refuses a proposal older than 7 days (error 22023, the agent stages it again). Enforced at approval time, with no sweep job. The status `expired` is removed from the check because nothing sets it. The 7 days is a guess, tune it after live data (L1). | Review finding B: an old proposal approved later overwrites newer edits. Chosen by the user in chat. | a 24 to 48 hour window (too tight over a weekend); a version check against the item's state at staging time (kept as the upgrade if real conflicts show up; needs an `updated_at` column) | accepted |
+
+| D32 | 2026-12-20 | Approver identity stays the shared `warden_approver` login for now (the user is the only approver). Before L1 (two or more co-founders approving), give each person their own login role under a shared group role, so `session_user` names the person and the database still enforces it. No parameter-passed approver id. | Review finding E: audit rows would all say `warden_approver`. Chosen by the user in chat. Matches `docs/02` line 34 ("from the login or a verified session claim"). | approval service passes a verified id (trust moves out of the database); Supabase Auth token (heavier, needs the W2.6/W4 approval surface first) | accepted, revisit at L1 |
+
 Flags for the user (not decisions yet): (1) `docs/05` and `CLAUDE.md` name `db/migrations/` and `db/tests/`, but Supabase CLI expects `supabase/migrations/` and `supabase/tests/`. Decide in week 1 (move paths in docs, or configure). (2) `uv` created the venv on CPython 3.14.9; `dbos` 3.9.0 was only import-tested on 3.12. Consider pinning `.python-version` to 3.12 before W1.4.
 
 ## Open decisions (close them, write the answer above)
@@ -48,4 +52,5 @@ Flags for the user (not decisions yet): (1) `docs/05` and `CLAUDE.md` name `db/m
 - O3: Approver surface: CLI only, or a small web page (W2.6, later).
 - O4: Which model is primary, and which is the judge (W2.1, W3.3). Pin versions.
 - O5: Retention window and what to archive (W2.3).
+- O7: Per-person approver logins (D32): create them before L1 and add them to the final-week password rotation (L8).
 - O6: The first live users and the first real task type for the ledger baseline (L1, W4.3).

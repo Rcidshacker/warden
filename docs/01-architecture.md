@@ -35,7 +35,7 @@ Schemas: `warden` (platform), `staging` (agent proposals), `work` (canonical sha
 `warden.llm_calls`: `run_id`, `step_no`, `gen_ai.request.model` style names (`model`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`), `cost_usd`, `prompt_redacted`, `response_redacted`, `raw_sha256`.
 `warden.tool_calls`: `run_id`, `step_no`, `tool_name`, `args_redacted`, `result_redacted`, `latency_ms`, `error`, `manifest_sha256`.
 `warden.price_table`: `model`, `effective_date`, `input`, `output`, `cache_write_5m`, `cache_write_1h`, `cache_read` (versioned; cost = usage x price at call time).
-`staging.proposals`: `proposal_id`, `run_id`, `agent_id`, `kind`, `payload` (jsonb), `payload_sha256` (generated column), `status` (`pending|approved|applied|rejected|expired`), `created_at`.
+`staging.proposals`: `proposal_id`, `run_id`, `agent_id`, `kind`, `payload` (jsonb), `payload_sha256` (generated column), `status` (`pending|approved|applied|rejected`), `created_at`.
 `warden.consents`: `consent_id`, `proposal_id`, `payload_sha256`, `approver` (identity), `granted_at`, `expires_at`, `used_at`. Written only by `warden.grant_consent`.
 `warden.audit_log`: `audit_id`, `at`, `actor_role`, `action`, `proposal_id`, `before`, `after`.
 `warden.outbox`: `outbox_id` (used as idempotency key), `proposal_id`, `target`, `payload`, `status`, `attempts`, `sent_at`, `response`.

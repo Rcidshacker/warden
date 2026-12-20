@@ -80,13 +80,13 @@ def test_agent_can_only_stage_its_own_pending_proposal(mode, port):
 @pytest.mark.parametrize("mode,port", MODES)
 def test_other_logins_have_only_their_grants(mode, port):
     with _connect("applier", port) as c:
-        with pytest.raises(errors.InsufficientPrivilege):
-            c.execute("select warden.apply_proposal(gen_random_uuid())")  # no approved proposal
+        with pytest.raises(errors.InsufficientPrivilege, match="no approved proposal"):
+            c.execute("select warden.apply_proposal(gen_random_uuid())")
         c.rollback()
         _denied(c, "select warden.grant_consent(gen_random_uuid())")
         _denied(c, "select * from work.work_items")
     with _connect("approver", port) as c:
-        with pytest.raises(errors.NoDataFound):
+        with pytest.raises(errors.NoDataFound, match="no pending proposal"):
             c.execute("select warden.grant_consent(gen_random_uuid())")  # permitted, but no such proposal
         c.rollback()
         _denied(c, "select warden.apply_proposal(gen_random_uuid())")
