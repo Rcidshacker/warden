@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - name: Lint
+        run: uv run ruff check .
+      - name: Secrets scan (names only, see GATES.md)
+        run: |
+          if git grep -nE "(sk-[A-Za-z0-9]{20,}|BEGIN (RSA|PRIVATE) KEY)" -- . ":!docs" ":!.env.example" ":!.github"; then
+            echo "possible secret committed"; exit 1
+          fi
+
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - uses: supabase/setup-cli@v3
+      - name: Start local Postgres and apply migrations from empty
+        run: supabase db start
+      - name: pgTAP deny-suite
+        run: supabase test db
+      - name: Python tests (DBOS resume and dedupe use the local DB)
+        run: uv run pytest -q
