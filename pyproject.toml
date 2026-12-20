@@ -2,7 +2,10 @@
 name = "warden"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "dbos==3.9.0",
+    "psycopg[binary]==3.3.10",
+]
 
 [dependency-groups]
 dev = [
