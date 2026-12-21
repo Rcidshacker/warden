@@ -1,5 +1,6 @@
 """Thin agent loop over the LiteLLM SDK (D05). Caps (W2.2) and durable steps (DBOS) come later."""
 import json
+import time
 from collections.abc import Callable
 from typing import Any, Literal
 
@@ -27,12 +28,20 @@ class Final(BaseModel):
     output: dict[str, Any]
 
 
-Event = LlmCall | ToolCall | Final
+class CapHit(BaseModel):
+    type: Literal["cap_hit"] = "cap_hit"
+    cap: Literal["cost", "time"]
+    limit: float
+    spent: float
+
+
+Event = LlmCall | ToolCall | Final | CapHit
 
 
 class RunResult(BaseModel):
     events: list[Event]
-    output: Any  # an instance of the caller's output_model
+    output: Any  # an instance of the caller's output_model, or None when a cap halted the run
+    cap_hit: bool = False
 
 
 def run_agent(
@@ -42,15 +51,26 @@ def run_agent(
     output_model: type[BaseModel],
     tools_spec: list[dict] | None = None,
     max_turns: int = 10,
+    cost_cap_usd: float = 5.0,  # runaway backstop, not steering (D17); defaults are a guess, tune on real cap-hit rate
+    time_cap_s: float = 1800.0,
 ) -> RunResult:
     """Call the model until it answers without tool calls, then validate the answer.
 
     `tools` is the allowlist: a tool the model names that is not in it is refused.
     Validation failure raises pydantic.ValidationError.
+    Caps are checked before each model call, so one slow call or tool can overshoot a cap by one step.
+    A cap halts the run: the result has cap_hit=True, output=None and a final cap_hit event.
     """
     messages = list(messages)
     events: list[Event] = []
+    start = time.monotonic()
     for _ in range(max_turns):
+        spent = sum(e.cost_usd for e in events if isinstance(e, LlmCall))
+        elapsed = time.monotonic() - start
+        for cap, limit, used in (("cost", cost_cap_usd, spent), ("time", time_cap_s, elapsed)):
+            if used >= limit:
+                events.append(CapHit(cap=cap, limit=limit, spent=used))
+                return RunResult(events=events, output=None, cap_hit=True)
         resp = litellm.completion(model=model, messages=messages, tools=tools_spec)
         events.append(LlmCall(
             model=model,
