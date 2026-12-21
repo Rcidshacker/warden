@@ -91,3 +91,14 @@ Never cut: the wall (W1.1 to W1.6), consent and apply (W2.6, W2.8), the eval gat
 ## Definition of done per step
 
 A step is done when its Proof passes, its gate in `GATES.md` is green, the Status is updated, and the change is committed with a message saying what and why.
+
+## Parked (revisit later; none blocks Week 2)
+
+| # | Item | When |
+|---|---|---|
+| P1 | Rotate the `postgres` password in the Supabase dashboard (SQL is refused), then the four login-role passwords. Same as L8 | final week |
+| P2 | Per-person approver logins under a group role (D32, O7). Needs a decision on how people map to logins | before L1 |
+| P3 | Turn on "Include administrators" for branch protection on `main` (admin push bypass is still allowed) | when convenient, ask first |
+| P4 | Write the pooler result into `docs/07` U1 and O1 (session mode works; transaction mode tested with plain workflows only; keep the worker on session mode; hosted per-step latency not measured) | before W2.7 |
+| P5 | Delete the empty `db/migrations/` and `db/tests/` folders (D27). Needs the user's yes | when convenient, ask first |
+| P6 | The 7-day proposal age (D31) is a guess: tune it after live data. Upgrade path is a version check against the item's state at staging time | after L1 |
