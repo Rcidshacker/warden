@@ -3217,7 +3217,7 @@ wheels = [
 [[package]]
 name = "warden"
 version = "0.1.0"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
     { name = "dbos" },
     { name = "en-core-web-sm" },
@@ -3225,6 +3225,7 @@ dependencies = [
     { name = "presidio-analyzer" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
+    { name = "pyyaml" },
 ]
 
 [package.dev-dependencies]
@@ -3241,6 +3242,7 @@ requires-dist = [
     { name = "presidio-analyzer", specifier = "==2.2.366" },
     { name = "psycopg", extras = ["binary"], specifier = "==3.3.10" },
     { name = "pydantic", specifier = "==2.14.4" },
+    { name = "pyyaml", specifier = "==6.0.5" },
 ]
 
 [package.metadata.requires-dev]
