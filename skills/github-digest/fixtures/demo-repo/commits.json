@@ -1,0 +1,4 @@
+[
+  {"sha": "a1b2c3d", "author": "asha", "message": "Raise session timeout to 30 minutes"},
+  {"sha": "e4f5a6b", "author": "ravi", "message": "Docs: refresh install steps"}
+]
