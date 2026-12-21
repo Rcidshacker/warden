@@ -14,6 +14,8 @@ class LlmCall(BaseModel):
     input_tokens: int
     output_tokens: int
     cost_usd: float
+    messages: list[dict]  # the exact prompt sent, so a run can be rebuilt from its log
+    reply: dict           # the assistant message that came back
 
 
 class ToolCall(BaseModel):
@@ -21,6 +23,7 @@ class ToolCall(BaseModel):
     name: str
     args: dict[str, Any]
     result: str
+    latency_ms: int
 
 
 class Final(BaseModel):
@@ -72,24 +75,28 @@ def run_agent(
                 events.append(CapHit(cap=cap, limit=limit, spent=used))
                 return RunResult(events=events, output=None, cap_hit=True)
         resp = litellm.completion(model=model, messages=messages, tools=tools_spec)
+        msg = resp.choices[0].message
+        reply = msg.model_dump(exclude_none=True)
         events.append(LlmCall(
             model=model,
             input_tokens=resp.usage.prompt_tokens,
             output_tokens=resp.usage.completion_tokens,
             cost_usd=resp._hidden_params.get("response_cost") or 0.0,
+            messages=list(messages),
+            reply=reply,
         ))
-        msg = resp.choices[0].message
         if not msg.tool_calls:
             output = output_model.model_validate_json(msg.content or "")
             events.append(Final(output=output.model_dump()))
             return RunResult(events=events, output=output)
-        messages.append(msg.model_dump(exclude_none=True))
+        messages.append(reply)
         for call in msg.tool_calls:
             name = call.function.name
             if name not in tools:
                 raise PermissionError(f"tool not allowed: {name}")
             args = json.loads(call.function.arguments or "{}")
+            t0 = time.monotonic()
             result = tools[name](**args)
-            events.append(ToolCall(name=name, args=args, result=result))
+            events.append(ToolCall(name=name, args=args, result=result, latency_ms=round((time.monotonic() - t0) * 1000)))
             messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
     raise RuntimeError(f"no final answer after {max_turns} turns")
