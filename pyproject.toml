@@ -4,8 +4,13 @@ version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
     "dbos==3.9.0",
+    "litellm==1.114.2",
     "psycopg[binary]==3.3.10",
+    "pydantic==2.14.4",
 ]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
 
 [dependency-groups]
 dev = [

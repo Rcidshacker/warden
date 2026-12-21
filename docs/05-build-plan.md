@@ -33,7 +33,7 @@ Time budget: about 4 weeks of build, then 3 to 4 weeks of live use. This is a st
 
 | ID | Task | Proof | Depends | Status |
 |---|---|---|---|---|
-| W2.1 | Thin agent loop plus LiteLLM across Claude, Gemini, Ollama. Pydantic structured output. Normalised internal event schema. | golden transcript replays through all three providers with identical event schema and valid output | W0.4 | todo |
+| W2.1 | Thin agent loop plus LiteLLM across Claude, Gemini, Ollama. Pydantic structured output. Normalised internal event schema. | golden transcript replays through all three providers with identical event schema and valid output | W0.4 | done 2026-12-21 (mock only): `src/warden/runtime.py` `run_agent`; `tests/test_providers_golden.py` 6 tests pass (claude, gemini, ollama_chat model names; identical event shapes; invalid output rejected; tool outside allowlist refused). litellm 1.114.2 and pydantic 2.14.4 added. Responses come from litellm `mock_response` / `mock_tool_calls`, so this proves the loop and event schema, not live provider behaviour. No live provider call made yet |
 | W2.2 | Caps: `cost_cap_usd`, `time_cap_s` enforced in the loop, `cap_hit` logged. Generous defaults. | a looping fixture halts at the cap and logs it | W2.1 | todo |
 | W2.3 | Run log tables and redaction (`runs`, `steps`, `llm_calls`, `tool_calls`, `price_table`). Redact at write time. | planted fake secret `sk-TEST...` never appears in logs; one run fully reconstructable from tables alone | W1.3, W2.1 | todo |
 | W2.4 | Skill-folder format, Pydantic frontmatter model, compiler and validator, registry upsert, inventory integrity check. | invalid frontmatter rejected; a valid folder appears in `warden.agents`; a folder without cases fails integrity | W1.3 | todo |
