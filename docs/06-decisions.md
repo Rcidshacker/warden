@@ -47,11 +47,13 @@ Format: ID, date, decision, why, rejected alternatives, status. Add new rows at 
 
 | D34 | 2026-12-21 | Three steps added to Week 2 after W2.3: W2.3a PII redaction (Presidio `presidio-analyzer` plus spaCy `en_core_web_sm`), W2.3b failed-run logging, W2.3c 30-day retention as a function `warden.purge_old_logs()`. PII scope: pattern-based entities only (email, phone, card, IBAN, SSN, India IDs where present). PERSON and LOCATION are excluded for now because spaCy's small model flags repo and tool names and would damage the logs; revisit with real run data. Retention runs as a definer function owned by `warden_owner`, executable by `warden_worker`, with the 30 days fixed inside it (no parameter), so the worker can delete old rows only and the log stays append-only for everything newer. Scheduling it is the worker's job (W2.6 or W4.4). | W2.3 review by the user: logs hold prompts and tool results, so personal data and failed runs must be covered, and `docs/01` promises a 30-day retention that no step built. `pg_cron` stays rejected (D04). | PERSON/LOCATION redaction now; Presidio large model (400 MB, slower); retention with a delete grant for the worker (breaks append-only); `pg_cron` (D04) | accepted |
 
+| D35 | 2026-12-21 | Closes O1. The worker connects to Postgres directly or through the Supabase session-mode pooler (port 5432), never through transaction mode (6543). Evidence from W1.4 and W1.6 against hosted warden-dev with dbos 3.9.0: resume-after-kill and same-event-twice pass in session mode and also in transaction mode, but only for plain workflows; queues and `DBOS.recv` (LISTEN/NOTIFY) were not tested in transaction mode, and the DBOS docs say it is not supported. Hosted per-step latency is not measured. | Written down as parked item P4 so the W2.7 design (which uses `DBOS.recv`) rests on the real result. | transaction mode for the worker (docs say unsupported, untested for recv and queues) | accepted |
+
 Flags for the user (not decisions yet): (1) `docs/05` and `CLAUDE.md` name `db/migrations/` and `db/tests/`, but Supabase CLI expects `supabase/migrations/` and `supabase/tests/`. Decide in week 1 (move paths in docs, or configure). (2) `uv` created the venv on CPython 3.14.9; `dbos` 3.9.0 was only import-tested on 3.12. Consider pinning `.python-version` to 3.12 before W1.4.
 
 ## Open decisions (close them, write the answer above)
 
-- O1: Does DBOS work through the Supabase transaction pooler? Decide direct or session connection for the worker (W1.4).
+- O1: closed by D35 (worker on direct or session-mode pooler).
 - O2: Canonical JSON hashing method for `payload_sha256` (W1.3).
 - O3: Approver surface: CLI only, or a small web page (W2.6, later).
 - O4: Which model is primary, and which is the judge (W2.1, W3.3). Pin versions.

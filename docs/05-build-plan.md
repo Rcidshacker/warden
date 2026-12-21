@@ -102,7 +102,7 @@ A step is done when its Proof passes, its gate in `GATES.md` is green, the Statu
 | P1 | Rotate the `postgres` password in the Supabase dashboard (SQL is refused), then the four login-role passwords. Same as L8 | final week |
 | P2 | Per-person approver logins under a group role (D32, O7). Needs a decision on how people map to logins | before L1 |
 | P3 | Turn on "Include administrators" for branch protection on `main` (admin push bypass is still allowed) | when convenient, ask first |
-| P4 | Write the pooler result into `docs/07` U1 and O1 (session mode works; transaction mode tested with plain workflows only; keep the worker on session mode; hosted per-step latency not measured) | before W2.7 |
+| P4 | **done 2026-12-21 (D35).** Write the pooler result into `docs/07` U1 and O1 (session mode works; transaction mode tested with plain workflows only; keep the worker on session mode; hosted per-step latency not measured) | before W2.7 |
 | P5 | Delete the empty `db/migrations/` and `db/tests/` folders (D27). Needs the user's yes | when convenient, ask first |
 | P7 | Live GitHub reader for `github-digest`: mint a read-only GitHub App installation token (reader App from W0.5; needs a JWT library as a new pinned dependency and the installation id), read the sandbox repo, same interface as `FixtureReader`. Chosen by the user on 2026-12-21: W2.5 uses fixtures only | before L1 |
 | P8 | Real outbox sender: the GitHub writer App (Issues write + Projects write) used only inside the apply service, plus a `warden dispatch` command. Needs the JWT library (same as P7) and the writer installation id. W2.6 and W2.8 use a mock API | before L1 |
