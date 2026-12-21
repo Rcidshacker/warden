@@ -43,6 +43,8 @@ Format: ID, date, decision, why, rejected alternatives, status. Add new rows at 
 
 | D32 | 2026-12-20 | Approver identity stays the shared `warden_approver` login for now (the user is the only approver). Before L1 (two or more co-founders approving), give each person their own login role under a shared group role, so `session_user` names the person and the database still enforces it. No parameter-passed approver id. | Review finding E: audit rows would all say `warden_approver`. Chosen by the user in chat. Matches `docs/02` line 34 ("from the login or a verified session claim"). | approval service passes a verified id (trust moves out of the database); Supabase Auth token (heavier, needs the W2.6/W4 approval surface first) | accepted, revisit at L1 |
 
+| D33 | 2026-12-21 | Run-log tables (`runs`, `steps`, `llm_calls`, `tool_calls`) are written by `warden_worker` (INSERT and SELECT only, append-only). Agent roles get no grant on them. Changes `docs/02` line 22, which listed INSERT on run-log tables for agent roles. | An agent that could write its own log could forge it. `docs/01` already says the worker writes run logs. Chosen by the user in chat. | agent roles insert their own log rows | accepted |
+
 Flags for the user (not decisions yet): (1) `docs/05` and `CLAUDE.md` name `db/migrations/` and `db/tests/`, but Supabase CLI expects `supabase/migrations/` and `supabase/tests/`. Decide in week 1 (move paths in docs, or configure). (2) `uv` created the venv on CPython 3.14.9; `dbos` 3.9.0 was only import-tested on 3.12. Consider pinning `.python-version` to 3.12 before W1.4.
 
 ## Open decisions (close them, write the answer above)
