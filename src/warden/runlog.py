@@ -19,17 +19,27 @@ def log_run(conn: psycopg.Connection, agent_name: str, trigger_event_id: str, re
 
     Runs on a connection logged in as warden_worker. A second call with the same trigger_event_id fails on the unique key.
     """
-    llm = [e for e in result.events if e.type == "llm_call"]
     cap = next((e for e in result.events if e.type == "cap_hit"), None)
     final = next((e for e in result.events if e.type == "final"), None)
+    return _write(conn, agent_name, trigger_event_id, result.events, "cap_hit" if cap else "succeeded",
+                  f"cap_hit:{cap.cap}" if cap else None, final.output if final else None)
+
+
+def log_failed_run(conn: psycopg.Connection, agent_name: str, trigger_event_id: str, exc: Exception) -> UUID:
+    """Log a run that raised: status failed, the redacted error, and the steps taken before it failed (exc.events from run_agent)."""
+    return _write(conn, agent_name, trigger_event_id, getattr(exc, "events", []), "failed", redact(f"{type(exc).__name__}: {exc}"), None)
+
+
+def _write(conn, agent_name, trigger_event_id, events, status, error, output) -> UUID:
+    llm = [e for e in events if e.type == "llm_call"]
     run_id = conn.execute(
         "insert into warden.runs (agent_name, trigger_event_id, status, cost_usd, cap_hit, error, output_redacted)"
         " values (%s, %s, %s, %s, %s, %s, %s) returning run_id",
-        (agent_name, trigger_event_id, "cap_hit" if cap else "succeeded", sum(e.cost_usd for e in llm),
-         cap is not None, f"cap_hit:{cap.cap}" if cap else None, _jsonb(final.output) if final else None),
+        (agent_name, trigger_event_id, status, sum(e.cost_usd for e in llm), status == "cap_hit", error,
+         _jsonb(output) if output is not None else None),
     ).fetchone()[0]
     step_no = 0
-    for e in result.events:
+    for e in events:
         if e.type not in ("llm_call", "tool_call"):
             continue
         step_no += 1

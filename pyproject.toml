@@ -4,13 +4,18 @@ version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
     "dbos==3.9.0",
+    "en-core-web-sm",
     "litellm==1.114.2",
+    "presidio-analyzer==2.2.366",
     "psycopg[binary]==3.3.10",
     "pydantic==2.14.4",
 ]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
+
+[tool.uv.sources]
+en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }
 
 [dependency-groups]
 dev = [

@@ -25,6 +25,7 @@ A build step is done only when its gate passes. Commands assume the repo root (`
 | W2.1 | `uv run pytest tests/test_providers_golden.py` (planned) | identical event schema across Claude, Gemini, Ollama |
 | W2.2 | `uv run pytest tests/test_caps.py` (planned) | looping fixture halts, `cap_hit` true |
 | W2.3 | `uv run pytest tests/test_logging_redaction.py` (planned) | planted `sk-TEST...` absent; run reconstructable from tables |
+| W2.3a to W2.3c | `uv run pytest tests/test_logging_redaction.py` and `supabase test db` (04_retention_test.sql) | PII and secrets absent from every log table, failed run logged, old runs purged and audited |
 | W2.4 | `uv run warden registry validate` (planned) | bad frontmatter rejected, good folder upserted, integrity check enforced |
 | W2.6 | `uv run pytest tests/test_consent_apply.py` (planned) | approve then apply works, no consent denied, mutated payload rejected |
 | W2.7, W2.8 | `uv run pytest tests/test_crash_recovery.py` (planned) | gate survives restart; exactly one external effect after `kill -9` |

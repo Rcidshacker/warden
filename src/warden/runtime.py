@@ -63,9 +63,17 @@ def run_agent(
     Validation failure raises pydantic.ValidationError.
     Caps are checked before each model call, so one slow call or tool can overshoot a cap by one step.
     A cap halts the run: the result has cap_hit=True, output=None and a final cap_hit event.
+    Any exception is re-raised with the events so far on `exc.events`, so the worker can log the failed run.
     """
-    messages = list(messages)
     events: list[Event] = []
+    try:
+        return _loop(model, list(messages), tools, output_model, tools_spec, max_turns, cost_cap_usd, time_cap_s, events)
+    except Exception as exc:
+        exc.events = events  # type: ignore[attr-defined]
+        raise
+
+
+def _loop(model, messages, tools, output_model, tools_spec, max_turns, cost_cap_usd, time_cap_s, events) -> RunResult:
     start = time.monotonic()
     for _ in range(max_turns):
         spent = sum(e.cost_usd for e in events if isinstance(e, LlmCall))

@@ -11,10 +11,10 @@ import litellm
 import psycopg
 import pytest
 from conftest import DB_URL
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from warden.redact import redact
-from warden.runlog import log_run
+from warden.runlog import log_failed_run, log_run
 from warden.runtime import run_agent
 
 REAL_COMPLETION = litellm.completion  # captured before any monkeypatch replaces it
@@ -44,6 +44,28 @@ def test_known_secret_shapes_are_redacted(secret):
     assert out.startswith("before ") and out.endswith(" after")
     # the distinctive part of the secret is gone (the URL keeps its host, not its password)
     assert "hunter2pass" not in out and "abcdefghijklmnop" not in out and "MIIabc123" not in out and PLANT not in out and GH not in out
+
+
+EMAIL = "jane.doe" + "@example.com"
+PHONE = "+91 98765 43210"
+
+
+@pytest.mark.parametrize("pii", [
+    EMAIL,
+    PHONE,
+    "4111 1111 1111 1111",           # card number (the standard test number)
+    "GB82WEST12345698765432",        # IBAN (the standard example)
+    "078-05-1120",                   # US SSN (a long-published example)
+])
+def test_personal_data_is_redacted(pii):
+    out = redact(f"contact {pii} today")
+    assert pii not in out and "[REDACTED]" in out
+    assert out.startswith("contact ") and out.endswith(" today")
+
+
+def test_ordinary_issue_text_is_left_alone():
+    text = "Fix crash in warden/runtime.py when issue #42 is opened by @octocat at 2026-12-21T10:00:00Z, see https://github.com/acme/repo/issues/42 commit 3b49659 version 1.114.2 cost 0.00033"
+    assert redact(text) == text
 
 
 def test_redaction_walks_nested_data_and_secret_keys():
@@ -87,13 +109,13 @@ def db():
 
 def test_planted_secret_never_reaches_the_tables(db, monkeypatch):
     scripted(monkeypatch, json.dumps({"answer": f"done {PLANT}"}))
-    result = run_agent(MODEL, [{"role": "user", "content": f"look up {PLANT}"}], {"lookup": lookup}, Out, tools_spec=TOOLS_SPEC)
+    result = run_agent(MODEL, [{"role": "user", "content": f"look up {PLANT}, mail {EMAIL}, call {PHONE}"}], {"lookup": lookup}, Out, tools_spec=TOOLS_SPEC)
     run_id = log_run(db, "agent_github_digest", "evt-redaction-1", result)
     dump = "\n".join(
         row[0] for t in ("runs", "steps", "llm_calls", "tool_calls")
         for row in db.execute(f"select x::text from warden.{t} x where run_id = %s", (run_id,))
     )
-    assert PLANT not in dump
+    assert PLANT not in dump and EMAIL not in dump and PHONE not in dump
     assert "[REDACTED]" in dump
 
 
@@ -117,6 +139,33 @@ def test_run_is_reconstructable_from_tables_alone(db, monkeypatch):
 
     tool = db.execute("select step_no, tool_name, args_redacted, result_redacted from warden.tool_calls where run_id = %s", (run_id,)).fetchone()
     assert tool[:2] == (2, "lookup") and "[REDACTED]" in json.dumps(tool[2]) and "ok" in tool[3]
+
+
+def test_failed_run_is_logged_with_steps_so_far_and_redacted_error(db, monkeypatch):
+    call = {"id": "c", "type": "function", "function": {"name": PLANT, "arguments": "{}"}}  # a tool name that is not allowlisted
+    monkeypatch.setattr(litellm, "completion", lambda **kw: REAL_COMPLETION(model=kw["model"], messages=kw["messages"], mock_tool_calls=[call]))
+    with pytest.raises(PermissionError) as caught:
+        run_agent(MODEL, [{"role": "user", "content": "go"}], {}, Out, tools_spec=TOOLS_SPEC)
+    run_id = log_failed_run(db, "agent_github_digest", "evt-fail-1", caught.value)
+    status, cap_hit, error = db.execute("select status, cap_hit, error from warden.runs where run_id = %s", (run_id,)).fetchone()
+    assert (status, cap_hit) == ("failed", False)
+    assert error.startswith("PermissionError: tool not allowed") and PLANT not in error and "[REDACTED]" in error
+    assert db.execute("select kind from warden.steps where run_id = %s order by step_no", (run_id,)).fetchall() == [("llm",)]
+
+
+def test_invalid_output_run_is_logged_as_failed(db, monkeypatch):
+    monkeypatch.setattr(litellm, "completion", lambda **kw: REAL_COMPLETION(model=kw["model"], messages=kw["messages"], mock_response='{"nope": 1}'))
+    with pytest.raises(ValidationError) as caught:
+        run_agent(MODEL, [{"role": "user", "content": "go"}], {}, Out)
+    run_id = log_failed_run(db, "agent_github_digest", "evt-fail-2", caught.value)
+    status, error = db.execute("select status, error from warden.runs where run_id = %s", (run_id,)).fetchone()
+    assert status == "failed" and error.startswith("ValidationError")
+
+
+def test_failure_without_events_still_logs_a_failed_run(db):
+    run_id = log_failed_run(db, "agent_github_digest", "evt-fail-3", RuntimeError("boom"))  # raised before any model call
+    assert db.execute("select status, error from warden.runs where run_id = %s", (run_id,)).fetchone() == ("failed", "RuntimeError: boom")
+    assert db.execute("select count(*) from warden.steps where run_id = %s", (run_id,)).fetchone() == (0,)
 
 
 def test_cap_hit_run_is_logged(db, monkeypatch):
