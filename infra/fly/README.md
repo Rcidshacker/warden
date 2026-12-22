@@ -1,6 +1,6 @@
 # Fly.io deployment
 
-**None of this has been deployed or tested on Fly.io.** No Fly account was used and the image was not built when these files were written. The commands come from the Fly documentation and may need correction on first use.
+**None of this has been deployed or tested on Fly.io.** No Fly account was used. The image was built and started locally on 2026-12-22 (it runs as the user `warden`, and both processes refuse to start without their settings). The commands come from the Fly documentation and may need correction on first use.
 
 ## Why two apps
 
@@ -137,7 +137,7 @@ Deploy that image again, replacing `<image>`. For the apply service use `warden-
 fly deploy . --config infra/fly/worker.toml --image <image> --rollback --ha=false --no-public-ips
 ```
 
-A rollback uses the current `.toml` file and the current secrets, and does not undo database migrations. DBOS only recovers pending runs of the same code version, so check for runs waiting on approval before you deploy or roll back.
+A rollback uses the current `.toml` file and the current secrets, and does not undo database migrations. DBOS only recovers pending runs of the same `WORKFLOW_VERSION` (`src/warden/processes.py`, decision D47). If that number differs between the two releases, check for runs waiting on approval first.
 
 ## Remove everything
 

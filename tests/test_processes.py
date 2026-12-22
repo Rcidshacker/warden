@@ -3,6 +3,7 @@
 The kill -9, hard-exit and clean-stop tests run tests/process_worker.py, which launches DBOS in schema warden_dbos as
 warden_worker. What those commit is deleted afterwards; the tables DBOS creates stay.
 """
+import base64
 import os
 import subprocess
 import sys
@@ -185,7 +186,7 @@ def worker(tmp_path):
     versions = dbos_versions(conn)
     repo, side, started = f"proc-{uuid.uuid4().hex[:12]}", tmp_path / "side.txt", []
     side.touch()
-    env = {**os.environ, "WARDEN_REPOS": f"{repo}=example-org/{repo}", "WARDEN_MODEL": "claude-sonnet-4-5",
+    env = {**os.environ, "LITELLM_LOCAL_MODEL_COST_MAP": "true", "WARDEN_REPOS": f"{repo}=example-org/{repo}", "WARDEN_MODEL": "claude-sonnet-4-5",
            "WARDEN_WORKER_DATABASE_URL": DB_URL + "?options=-c%20role%3Dwarden_worker",
            "GITHUB_READ_APP_ID": "1", "GITHUB_READ_APP_PRIVATE_KEY_PATH": "no-such-file"}
 
@@ -208,7 +209,12 @@ def worker(tmp_path):
             as_role(conn, "warden_owner")
             return conn.execute(query, (f"digest:{repo}:%",)).fetchall()
 
-    yield types.SimpleNamespace(start=start, wait_for=wait_for, owned=owned, side=side)
+    def owned_by_worker(query):
+        with conn.transaction():
+            as_role(conn, "warden_worker")
+            return conn.execute(query, (f"digest:{repo}:%",)).fetchall()
+
+    yield types.SimpleNamespace(start=start, wait_for=wait_for, owned=owned, owned_by_worker=owned_by_worker, side=side)
 
     for process, out in started:
         process.kill()
@@ -256,3 +262,17 @@ def test_a_killed_digest_finishes_exactly_once_and_the_restarted_worker_can_end(
                         " where r.trigger_event_id like %s") == [(1,)]
     assert events.count("model") == model_calls
     assert [e for e in events if e.startswith("notify")] == [f"notify action_needed run:{run_id}"]
+
+
+def test_a_failing_digest_is_retried_then_reported_and_dbos_stores_no_secret(worker):
+    process, out = worker.start("fail")
+    worker.wait_for("notify", process, out)
+    events = worker.side.read_text(encoding="utf-8").split("\n")
+    assert events.count("model") == 2  # one try and one retry (process_worker.py sets one short wait)
+    assert next(e for e in events if e.startswith("notify")).startswith("notify action_needed failed:digest:")
+    # DBOS pickles what a step raised, base64 encoded, so decode before looking
+    stored = worker.owned_by_worker("select error from warden_dbos.operation_outputs where workflow_uuid like %s and error is not null")
+    assert len(stored) == 2
+    for (error,) in stored:
+        raw = error.encode() + base64.b64decode(error)
+        assert b"model down" in raw and b"plantedkey" not in raw

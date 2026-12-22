@@ -75,14 +75,14 @@ def _minutes(text: str) -> Decimal:
         value = Decimal("NaN")
     if not value.is_finite() or not 0 <= value < 100000:
         raise argparse.ArgumentTypeError("must be a number of minutes, zero or more")
-    return value
+    return round(value, 2)  # what the column stores, so 0.001 is caught as zero
 
 
 def _add_person(conn: psycopg.Connection, name: str, timezone: str) -> int:
     conn.execute("set role warden_owner")  # no running process may add people or raise a budget
     try:
         person = conn.execute("insert into warden.people (name, iana_timezone) values (%s, %s) returning person_id", (name, timezone)).fetchone()[0]
-    except (psycopg.errors.InvalidParameterValue, psycopg.errors.UniqueViolation) as e:
+    except (psycopg.errors.InvalidParameterValue, psycopg.errors.UniqueViolation, psycopg.errors.CheckViolation) as e:
         print(f"nothing written: {e.diag.message_primary}")
         return 1
     print(f"ok {person}")
@@ -96,11 +96,15 @@ def _run(conn: psycopg.Connection, step, item_id: UUID) -> int:
 
 
 def _list(conn: psycopg.Connection) -> int:
-    rows = conn.execute("select proposal_id, created_at, agent_role, payload from staging.proposals"
-                        " where status = 'pending' order by created_at").fetchall()
-    for proposal_id, created_at, role, payload in rows:
-        print(proposal_id, f"{created_at:%Y-%m-%d %H:%M}", role, json.dumps(payload.get("external_ref")), json.dumps(payload.get("title")))
-    print(f"{len(rows)} pending")
+    rows = conn.execute("select proposal_id, created_at, agent_role, payload, status from staging.proposals"
+                        " where status in ('pending', 'approved') order by created_at").fetchall()
+    for proposal_id, created_at, role, payload, status in rows:
+        print(proposal_id, f"{created_at:%Y-%m-%d %H:%M}", role, json.dumps(payload.get("external_ref")), json.dumps(payload.get("title")),
+              *(["approved, not applied"] if status == "approved" else []))
+    waiting = sum(row[4] == "pending" for row in rows)
+    print(f"{waiting} pending")
+    if waiting < len(rows):
+        print(f"{len(rows) - waiting} approved but not applied: is the apply service running? A consent lasts one hour; after that, approve again.")
     return 0
 
 
@@ -137,7 +141,7 @@ def main(argv: list[str] | None = None) -> int:
         registry.add_parser(name).add_argument("--skills-dir", type=Path, default=Path("skills"))
     registry.choices["sync"].add_argument("--reactivate", action="append", default=[], metavar="NAME", help="turn a retired agent back on")
     registry.choices["sync"].add_argument("--approve-manifest", action="append", default=[], metavar="NAME", help="accept changed tool manifests")
-    commands.add_parser("list", help="list pending proposals (approver login)")
+    commands.add_parser("list", help="list proposals that are pending, or approved and not applied yet (approver login)")
     commands.add_parser("approve", help="show a proposal, then grant consent (approver login)").add_argument("id", type=UUID)
     commands.add_parser("reject", help="show a proposal, then reject it (approver login)").add_argument("id", type=UUID)
     commands.add_parser("apply", help="apply an approved proposal (applier login)").add_argument("id", type=UUID)

@@ -211,10 +211,13 @@ begin
   if v_agent is null then
     raise exception 'unknown run' using errcode = 'P0002';
   end if;
-  if exists (select 1 from staging.proposals p where p.run_id = p_run and p.status = 'pending') then
-    raise exception 'run still has pending proposals; decide them first' using errcode = '22023';
+  if exists (select 1 from staging.proposals p where p.run_id = p_run and p.status in ('pending', 'approved')) then
+    raise exception 'run still has proposals that are pending, or approved but not applied' using errcode = '22023';
   end if;
-  v_accepted := exists (select 1 from staging.proposals p where p.run_id = p_run and p.status in ('approved', 'applied'));
+  if not exists (select 1 from warden.task_baselines b where b.task_type = p_task_type) then
+    raise exception 'no baseline has that task type' using errcode = '23503';  -- a typo could not be corrected later
+  end if;
+  v_accepted := exists (select 1 from staging.proposals p where p.run_id = p_run and p.status = 'applied');
   insert into warden.ledger (run_id, agent_name, task_type, accepted, baseline_n, baseline_low, baseline_mid, baseline_high,
                              review_minutes, rework_minutes, recorded_by)
   select p_run, v_agent, p_task_type, v_accepted, count(*),
@@ -223,7 +226,9 @@ begin
          case when count(*) >= 5 then percentile_cont(0.75) within group (order by b.minutes) end,
          p_review, p_rework, session_user::text
     from warden.task_baselines b
-   where b.task_type = p_task_type and b.at < v_started   -- only runs timed before the agent did this task
+   where b.task_type = p_task_type
+     -- only runs timed before this run and before the first agent run in the ledger for this task type
+     and b.at < least(v_started, (select min(l.at) from warden.ledger l where l.task_type = p_task_type))
   returning ledger_id into v_id;
   return v_id;
 end $$;

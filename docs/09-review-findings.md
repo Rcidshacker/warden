@@ -126,3 +126,27 @@ Run under rule 13 over `07473b0..eca4202`: `/code-review`, `/security-review`, `
 | W3-13 | Minor | Canaries are judged only by `python -m evals.judge`, not in CI | read | Open until a judge model is chosen (W3.3) |
 
 Gates after the fixes: ruff clean, registry valid, pgTAP 135 of 135, pytest 272 passed and 1 skipped (`no live baseline`), run in three parts; `test_pooler_wall.py` was not run because it needs hosted logins. No live model was called.
+
+# Week 4 code review (2026-12-22)
+
+Run under rule 13 over `5ae732d..5375ad0`: `/code-review`, `/security-review`, `ponytail:ponytail-review` and `ponytail:ponytail-audit` (the audit over `src/warden`, `evals`, `tests`, `infra`, `supabase/migrations`). Two separate reviewer agents that had not written the code ran them inline, read-only. "Repro" means a reviewer reproduced it with mocks and fake secrets. W4-1 to W4-5 were found by both.
+
+| # | Level | Finding | Evidence | Status |
+|---|---|---|---|---|
+| W4-1 | Must | When a digest failed, DBOS stored the exception with the raw prompt and reply, unredacted, in tables that the 30-day purge does not cover (`processes.py`) | repro | Fixed: only a redacted line leaves the step. The test was seen red without the fix |
+| W4-2 | Must | A digest that failed three times was never tried again that day, and nobody was told | repro | Fixed: tries after 1 minute, 1 hour and 4 hours, then a notification |
+| W4-3 | Must | Approving a proposal removed every assignee but one from the GitHub issue | repro (mock API) | Fixed |
+| W4-4 | Must | Approving an old proposal reopened an issue that a person had closed since, or reverted its title | repro (mock API) | Fixed: `seen` and `stale` (D44) |
+| W4-5 | Must | An approved proposal whose one-hour consent ran out while the apply service was down vanished from `warden list` | repro | Fixed: listed as "approved, not applied" |
+| W4-6 | Must | The value ledger credited a run whose proposal was approved but never applied | repro | Fixed: such a run is refused, and only `applied` counts |
+| W4-7 | Must | A prompt over 1,000,000 characters made redaction fail after the paid model call, so the run was not logged at all | repro | Fixed: redacted in pieces |
+| W4-8 | Must | `WARDEN_MODEL` can name a model that the evals never covered | grep | Now a warning at start. Not refused, because no live baseline exists for any model yet |
+| W4-9 | Minor | Baselines timed after the agent's first runs counted for later runs; a misspelled task type was stored for good; `warden baseline t 0.001` and an empty person name ended in a traceback; a commit without an author failed the digest; the MCP cost tool offered 365 days of a 30-day log; two test timing problems; stale sentences in six files | repro or read | Fixed |
+| W4-10 | Minor | `runs.started_at` is the time the run is logged, not the time it began, so a baseline typed during a run counts as earlier | read | Accepted: the window is the length of one run |
+| W4-11 | Minor | Nothing consumes the approval gate's result | read | Accepted (D48) |
+
+Found while integrating, before the review: Fly secrets are visible to a whole app, so the planned process groups would have shown the writer key to the worker (D42); a reader login with column grants broke "views only" (D43); a refused SQL statement leaves no audit row, which docs/02 had claimed (W4.6).
+
+Not checked: live GitHub, a live model, Fly, hosted Supabase with the Week 4 migration, real logins for the two new processes.
+
+Gates after the fixes: ruff clean, registry valid, pgTAP 181 of 181, pytest 368 passed and 1 skipped (`no live baseline`), run in three parts on a fresh `db reset`; `test_pooler_wall.py` was not run because it needs hosted logins.

@@ -28,7 +28,7 @@ def test_each_command_names_the_login_it_needs(monkeypatch, capsys, argv, login)
     assert capsys.readouterr().out.startswith(f"WARDEN_{login}_DATABASE_URL is not set")
 
 
-@pytest.mark.parametrize("minutes", ["0", "-1", "nan", "soon"])
+@pytest.mark.parametrize("minutes", ["0", "0.001", "-1", "nan", "soon"])
 def test_bad_minutes_are_refused_before_any_connection(minutes):
     with pytest.raises(SystemExit):
         main(["baseline", "digest", "--by", "test", "--", minutes])

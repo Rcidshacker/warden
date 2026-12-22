@@ -117,12 +117,29 @@ def test_recording_a_run_twice_prints_one_sentence(db, capsys):
     assert f'"{TASK}": 1 runs, 1 accepted' in capsys.readouterr().out
 
 
-def test_unknown_run_and_pending_proposal_are_refused(db, capsys):
+def test_a_baseline_timed_after_the_first_recorded_run_never_counts(db):
+    seed_baselines(db, [10, 20, 30, 60, 90])
+    assert record(db, seed_run(db, "applied"), TASK, 5, 3) == 0
+    later = seed_run(db, "applied")
+    db.execute("set local role warden_owner")
+    db.execute("insert into warden.task_baselines (task_type, minutes, timed_by, at)"
+               " select %s, 900, 'test', now() + interval '1 hour' from generate_series(1, 5)", (TASK,))
+    db.execute("update warden.runs set started_at = now() + interval '2 hours' where run_id = %s", (later,))
+    db.execute("set local role warden_approver")
+    assert record(db, later, TASK, 5, 3) == 0
+    assert db.execute("select distinct baseline_n, baseline_high from warden.ledger").fetchall() == [(5, 60)]
+
+
+def test_unknown_run_open_proposals_and_a_misspelled_task_are_refused(db, capsys):
+    seed_baselines(db, [10])
     assert record(db, uuid.uuid4(), TASK, 5, 3) == 1
     assert "unknown to the ledger" in capsys.readouterr().out
-    run_id = seed_run(db, "pending")
-    assert record(db, run_id, TASK, 5, 3) == 1
-    assert "pending proposals" in capsys.readouterr().out
+    for status in ("pending", "approved"):  # approved but not applied: nothing was delivered yet
+        assert record(db, seed_run(db, status), TASK, 5, 3) == 1
+        assert "approved but not applied" in capsys.readouterr().out
+    assert record(db, seed_run(db, "applied"), "invoice-triag", 5, 3) == 1
+    assert "check the spelling" in capsys.readouterr().out
+    assert db.execute("select count(*) from warden.ledger").fetchone()[0] == 0
 
 
 @pytest.mark.parametrize("minutes", [0, -3])

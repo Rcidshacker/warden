@@ -63,6 +63,11 @@ def test_personal_data_is_redacted(pii):
     assert out.startswith("contact ") and out.endswith(" today")
 
 
+def test_a_text_too_long_for_spacy_is_redacted_whole():
+    text = "word " * 210_000 + "asha@example.com end"  # over spaCy's 1,000,000 character limit
+    assert redact(text) == text.replace("asha@example.com", "[REDACTED]")
+
+
 def test_ordinary_issue_text_is_left_alone():
     text = "Fix crash in warden/runtime.py when issue #42 is opened by @octocat at 2026-12-21T10:00:00Z, see https://github.com/acme/repo/issues/42 commit 3b49659 version 1.114.2 cost 0.00033"
     assert redact(text) == text

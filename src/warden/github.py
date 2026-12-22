@@ -146,7 +146,7 @@ class GitHubReader:
                 commits.append({"sha": "", "author": "",
                                 "message": f"[cut: only the newest {MAX_COMMITS} commits are listed]"})
                 break
-            author = (c.get("author") or {}).get("login") or c["commit"]["author"]["name"]
+            author = (c.get("author") or {}).get("login") or (c["commit"].get("author") or {}).get("name", "")
             commits.append({"sha": c["sha"][:7], "author": author, "message": _cut(c["commit"]["message"], MAX_MESSAGE)})
         return commits
 
@@ -154,7 +154,9 @@ class GitHubReader:
 class GitHubSender:
     """The outbox `Sender`: sets title, state and assignee of one existing issue. It never creates one.
 
-    Setting fields is idempotent, so a repeat after a crash ends the same way and the idempotency key is not needed.
+    Only a field that differs is written, so a repeat after a crash writes nothing and the idempotency key is not needed.
+    `seen` in the payload is what the digest read. A field that people changed on GitHub since then is left alone and
+    reported as `stale`: approving an old proposal must not undo newer work.
     """
 
     def __init__(self, token: Callable[[], str], repos: dict[str, str], client: httpx.Client | None = None):
@@ -169,34 +171,54 @@ class GitHubSender:
             raise GitHubError(f"external_ref {str(ref)[:80]!r} is not an issue of an allowed repository")
         url = f"{API}/repos/{self.repos[match[1]]}/issues/{match[2]}"
 
-        change: dict = {}
-        if "title" in payload:
-            change["title"] = payload["title"]
-        if "status" in payload:
-            reason = {"done": "completed", "cancelled": "not_planned"}.get(payload["status"])
-            change["state"] = "closed" if reason else "open"
-            if reason:
-                change["state_reason"] = reason
-        if "owner" in payload:  # replaces all assignees: a work item has one owner
-            change["assignees"] = [payload["owner"]] if payload["owner"] else []
         not_synced = [f for f in ("due_date",) if f in payload]
         if payload.get("status") in ("in_progress", "blocked"):
             not_synced.append("status")
 
         # the issues endpoint also edits pull requests, so look before writing
-        if "pull_request" in _request(self.client, "GET", url, self.token()).json():
+        issue = _request(self.client, "GET", url, self.token()).json()
+        if "pull_request" in issue:
             raise GitHubError(f"{ref} is a pull request, not an issue")
-        issue = _request(self.client, "PATCH", url, self.token(), json=change).json()
+        assigned = [a["login"] for a in issue.get("assignees") or []]
+        seen, change, stale = payload.get("seen") or {}, {}, []
+
+        def differs(field: str, now) -> None:
+            """Write this field, unless its value on GitHub is no longer the one the digest read."""
+            if field in seen and seen[field] != now:
+                stale.append(field)
+            else:
+                change[field] = None
+
+        if "title" in payload and issue["title"].strip() != payload["title"].strip():
+            differs("title", issue["title"])
+        reason = {"done": "completed", "cancelled": "not_planned"}.get(payload.get("status"))
+        if "status" in payload:
+            if issue["state"] != ("closed" if reason else "open"):
+                differs("state", issue["state"])
+            elif reason and issue.get("state_reason") != reason:
+                not_synced.append("state_reason")  # GitHub ignores a reason when the state does not change
+        # an owner who is already one of several assignees needs no write, which would remove the others
+        if "owner" in payload and (payload["owner"] or "").casefold() not in ([a.casefold() for a in assigned] or [""]):
+            differs("assignee", assigned[0] if assigned else None)
+
+        if "title" in change:
+            change["title"] = payload["title"]
+        if "state" in change:
+            change["state"] = "closed" if reason else "open"
+            if reason:
+                change["state_reason"] = reason
+        if "assignee" in change:  # replaces all assignees: a work item has one owner
+            del change["assignee"]
+            change["assignees"] = [payload["owner"]] if payload["owner"] else []
+        if change:
+            issue = _request(self.client, "PATCH", url, self.token(), json=change).json()
 
         if "title" in change and issue["title"].strip() != change["title"].strip():
             raise GitHubError(f"{ref}: GitHub did not set the title")
         if "state" in change and issue["state"] != change["state"]:
             raise GitHubError(f"{ref}: GitHub did not set the state to {change['state']}")
-        # GitHub ignores state_reason when the state does not change, so an already closed issue keeps its reason
-        if "state_reason" in change and issue.get("state_reason") != change["state_reason"]:
-            not_synced.append("state_reason")
         if "assignees" in change:  # GitHub drops a user who cannot be assigned, and still answers 200
             got = [a["login"].casefold() for a in issue.get("assignees") or []]
             if got != [a.casefold() for a in change["assignees"]]:
                 raise GitHubError(f"{ref}: GitHub did not set the assignee (can this user be assigned?)")
-        return {"external_ref": ref, "updated": sorted(change), "state": issue["state"], "not_synced": not_synced}
+        return {"external_ref": ref, "updated": sorted(change), "state": issue["state"], "not_synced": not_synced, "stale": stale}

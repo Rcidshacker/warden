@@ -50,8 +50,8 @@ Ruchit directs AI coding agents (Claude Code) and does not hand-type code. Prefe
 | `supabase/tests/` | pgTAP tests (`supabase test db`). Replaces the empty `db/tests/` (D27) |
 | `src/warden/` | Python package: runtime, registry compiler, worker, apply service, MCP server |
 | `skills/` | One folder per registered agent (`SKILL.md` + fixtures) |
-| `evals/golden/`, `evals/canaries/` | Eval cases and judge-calibration canaries |
-| `infra/` | OpenTofu (added last) and Fly config |
+| `evals/` | Eval runner, gate, judge and judge-calibration canaries. The cases of an agent live in `skills/<agent>/evals/` (D37) |
+| `infra/` | Fly config. OpenTofu was cut (D41) |
 | `tests/` | Python unit and integration tests |
 | `.scratch/` | Local issue tracking and notes (per the root `CLAUDE.md`) |
 | `GATES.md` | Executable verification gates per build step |
@@ -59,6 +59,6 @@ Ruchit directs AI coding agents (Claude Code) and does not hand-type code. Prefe
 
 ## Repo hygiene
 
-- Run git against this folder's own repository: `git -C "<this folder>"`. No git repo exists yet. Create one with `git init` here when the user says to.
+- Run git against this folder's own repository: `git -C "<this folder>"`. The remote is GitHub, branch `main`.
 - Never mix files from other `Commercial projects` folders into a commit here.
 - Do not commit `.env`, tfstate, keys, or `.scratch/` notes the user marks private.

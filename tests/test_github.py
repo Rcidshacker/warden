@@ -184,14 +184,26 @@ def test_sender_sets_only_named_fields_and_repeat_is_the_same():
     payload = {"title": "new", "status": "done", "owner": "Asha", "due_date": "2026-12-31"}
     first = send(fake, **payload)
     state = dict(fake.issue)
-    assert send(fake, **payload) == first and fake.issue == state
+    assert send(fake, **payload)["updated"] == [] and fake.issue == state and len(fake.patches) == 1
     assert fake.patches[0] == {"title": "new", "state": "closed", "state_reason": "completed", "assignees": ["Asha"]}
     assert first["not_synced"] == ["due_date"]
 
     send(fake, title="newer")
     assert fake.patches[-1] == {"title": "newer"}
     send(fake, title="newer", owner=None)
-    assert fake.patches[-1] == {"title": "newer", "assignees": []}
+    assert fake.patches[-1] == {"assignees": []}
+
+
+def test_sender_leaves_newer_github_edits_alone():
+    seen = {"title": "old", "state": "open", "assignee": "asha"}
+    fake = FakeIssue(state="closed", state_reason="completed", assignees=[{"login": "Asha"}, {"login": "ben"}])
+    result = send(fake, title="new", status="open", owner="asha", seen=seen)  # closed on GitHub after the digest
+    assert fake.patches == [{"title": "new"}]  # the title is still the one that was read; ben stays assigned
+    assert result["stale"] == ["state"] and fake.issue["state"] == "closed"
+
+    fake = FakeIssue(title="renamed by a person", assignees=[{"login": "ben"}])
+    assert send(fake, title="new", owner="asha", seen=seen)["stale"] == ["title", "assignee"]
+    assert fake.patches == []
 
 
 @pytest.mark.parametrize("status, sent", [
@@ -199,7 +211,7 @@ def test_sender_sets_only_named_fields_and_repeat_is_the_same():
     ("in_progress", {"state": "open"}), ("blocked", {"state": "open"}),
 ])
 def test_sender_status_mapping(status, sent):
-    fake = FakeIssue()
+    fake = FakeIssue(state="open" if status == "cancelled" else "closed")
     result = send(fake, status=status)
     assert fake.patches == [sent]
     assert result["not_synced"] == (["status"] if status in ("in_progress", "blocked") else [])

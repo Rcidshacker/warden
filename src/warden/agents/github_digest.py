@@ -47,7 +47,7 @@ class ClaimError(ValueError):
 
 
 class FixtureReader:
-    """Reads issues.json and commits.json from <root>/<repo>/. A live GitHub reader (read-only App token) comes before L1."""
+    """Reads issues.json and commits.json from <root>/<repo>/. The live reader is warden.github.GitHubReader."""
 
     def __init__(self, root: Path):
         self.root = Path(root)
@@ -152,11 +152,15 @@ def run_digest(conn: psycopg.Connection, reader, repo: str, model: str, trigger_
             items = result.output.items if result.output is not None else []  # a cap halted the run: nothing to stage
             role = agent_role(skill.name)
             conn.execute(f"set local role {role}")  # only inside this transaction, never a bare SET ROLE (docs/02 rule 5)
+            by_ref = {i["ref"]: i for i in issues}
             for item in items:
+                issue = by_ref[item.external_ref]
                 conn.execute(
                     "insert into staging.proposals (run_id, agent_role, kind, payload) values (%s, %s, 'work_item_upsert', %s)",
-                    # only what the model stated: apply_proposal treats a present key as a change, even when it is null
-                    (run_id, role, Jsonb(item.model_dump(mode="json", exclude_unset=True, exclude_none=True))),
+                    # only what the model stated: apply_proposal treats a present key as a change, even when it is null.
+                    # `seen` is set by code, not the model: the sender uses it to leave newer GitHub edits alone.
+                    (run_id, role, Jsonb({**item.model_dump(mode="json", exclude_unset=True, exclude_none=True),
+                                          "seen": {k: issue[k] for k in ("title", "state", "assignee")}})),
                 )
             conn.execute("reset role")  # back to the login (warden_worker in production)
         return run_id, len(items)

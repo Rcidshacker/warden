@@ -1,6 +1,6 @@
 """Test worker: the real `run_worker` with fake GitHub, fake notify and a mocked model, run as a subprocess.
 
-  <mode> <side file>   mode: hang-model | hang-after-run (the first worker) | die | stop (the restarted one)
+  <mode> <side file>   mode: hang-model | hang-after-run (the first worker) | die | stop (the restarted one) | fail
 The environment check is replaced here because the test logs in as `postgres` with `options=-c role=warden_worker`.
 The check itself is tested in test_processes.py.
 The log purge is skipped: it would commit a real purge and an audit row in the shared database. Every model call and notification is appended to the side file.
@@ -12,12 +12,12 @@ import sys
 import threading
 import time
 import types
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import litellm
 from dbos import DBOS
 
-from warden import processes
+from warden import processes, redact
 
 MODE, SIDE = sys.argv[1], sys.argv[2]
 REAL_COMPLETION = litellm.completion
@@ -51,6 +51,8 @@ def notify_everyone(conn, agent, kind, title, dedupe_key, reason=None):
 
 def completion(**kw):
     record("model")
+    if MODE == "fail":
+        raise ConnectionError("model down, key sk-" + "plantedkey12345")
     if MODE == "hang-model":
         time.sleep(600)
     repo = os.environ["WARDEN_REPOS"].split("=")[0]
@@ -89,6 +91,10 @@ sys.modules["warden.notify"] = types.SimpleNamespace(notify_everyone=notify_ever
 litellm.completion = completion
 processes.check_env.problems = lambda role, environ: []
 processes.POLL_S = 0.3
+processes.RETRY_WAITS_S = (0.1,)
+redact._redact_pii = lambda text: text  # loading the model takes seconds; redaction has its own tests
+real_start = processes.start_digest
+processes.start_digest = lambda repo, day: real_start(repo, date(2026, 1, 1))  # a restart after midnight UTC is no second day
 real_pass, dying = processes.worker_pass, threading.Event()
 
 

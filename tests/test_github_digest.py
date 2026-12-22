@@ -89,7 +89,8 @@ def test_fixture_repo_gives_schema_valid_pending_proposals(db, monkeypatch):
     assert counts(db) == before  # canonical tables, consents, audit and outbox untouched
     rows = db.execute("select agent_role, kind, status, run_id, payload from staging.proposals where run_id = %s order by payload->>'external_ref'", (run_id,)).fetchall()
     assert [(r[0], r[1], r[2], r[3]) for r in rows] == [("agent_github_digest", "work_item_upsert", "pending", run_id)] * 2
-    assert rows[0][4] == {"external_ref": "demo-repo#1", "title": "Fix login timeout", "status": "open", "owner": "asha"}  # nothing the model left out
+    assert rows[0][4] == {"external_ref": "demo-repo#1", "title": "Fix login timeout", "status": "open", "owner": "asha",  # nothing the model left out
+                          "seen": {"title": "Fix login timeout", "state": "open", "assignee": "asha"}}
     run = db.execute("select status, output_redacted from warden.runs where run_id = %s", (run_id,)).fetchone()
     assert run[0] == "succeeded" and run[1]["summary"] == GOOD["summary"]
 
@@ -147,6 +148,7 @@ def test_only_stated_fields_are_staged_and_a_due_date_works(db, monkeypatch):
     model_says(monkeypatch, one(due_date="2026-12-31"))
     run_id, _ = digest(db, "evt-due")
     payload = db.execute("select payload from staging.proposals where run_id = %s", (run_id,)).fetchone()[0]
+    del payload["seen"]
     assert payload == {"external_ref": "demo-repo#1", "title": "T", "due_date": "2026-12-31"}
 
 

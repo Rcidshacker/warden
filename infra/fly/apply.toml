@@ -20,7 +20,7 @@ kill_timeout = 30
 [[restart]]
   policy = "always"
 
-# 512mb is an estimate, not measured. No LiteLLM here, but the first logged error loads the spaCy model (redaction).
+# 512mb is an estimate, not measured. No LiteLLM here, but the first sent or failed outbox row loads the spaCy model (redaction).
 [[vm]]
   size = "shared-cpu-1x"
   memory = "512mb"

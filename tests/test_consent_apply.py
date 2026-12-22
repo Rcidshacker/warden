@@ -200,6 +200,9 @@ def test_approver_sees_the_change_and_must_confirm(db, monkeypatch, capsys):
     assert '"Before" -> "After' in out and "\x1b" not in out
     monkeypatch.setattr("builtins.input", lambda _: "y")
     assert main(["approve", str(pid)]) == 0 and status() == "approved"
+    capsys.readouterr()
+    assert main(["list"]) == 0
+    assert f"{pid}" in (listed := capsys.readouterr().out) and "approved, not applied" in listed
     assert main(["reject", str(pid)]) == 0 and status() == "rejected"
     assert main(["approve", str(uuid.uuid4())]) == 1
 

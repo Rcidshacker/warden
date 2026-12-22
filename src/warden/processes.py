@@ -35,6 +35,7 @@ EXECUTOR_ID = "warden-worker"
 WORKFLOW_VERSION = "1"
 POLL_S = 5.0
 RECONNECT_S = 10.0
+RETRY_WAITS_S = (60.0, 3600.0, 4 * 3600.0)  # between tries of a failed digest
 APPLY_RETRY_S = 300.0  # a proposal that failed to apply is left alone this long
 
 
@@ -49,26 +50,28 @@ class _Worker(NamedTuple):
 _worker: _Worker | None = None
 
 
-@DBOS.step(retries_allowed=True, max_attempts=3, interval_seconds=30.0, backoff_rate=4.0)
+@DBOS.step()
 def _digest_step(repo: str, event_id: str) -> tuple[str, int]:
     from warden.agents.github_digest import run_digest
 
-    with psycopg.connect(_worker.url, autocommit=True) as conn:
-        run_id, staged = run_digest(conn, _worker.readers[repo], repo, _worker.model, event_id,
-                                    allow_unpriced=_worker.allow_unpriced)
+    try:
+        with psycopg.connect(_worker.url, autocommit=True) as conn:
+            run_id, staged = run_digest(conn, _worker.readers[repo], repo, _worker.model, event_id,
+                                        allow_unpriced=_worker.allow_unpriced)
+    except Exception as exc:  # noqa: BLE001  DBOS stores the exception as it is, and this one can carry the raw prompt and reply
+        raise RuntimeError(describe_error(exc)) from None
     return str(run_id), staged
 
 
-@DBOS.step(retries_allowed=True, max_attempts=3, interval_seconds=30.0, backoff_rate=4.0)
-def _notify_step(repo: str, run_id: str, staged: int) -> None:
+@DBOS.step(retries_allowed=True, max_attempts=6, interval_seconds=30.0, backoff_rate=4.0)
+def _notify_step(title: str, dedupe_key: str) -> None:
     from warden.notify import notify_everyone
 
-    title = f"The {repo} digest has {staged} proposal(s) waiting for a decision."
     with psycopg.connect(_worker.url, autocommit=True) as conn:
-        decisions = notify_everyone(conn, AGENT, "action_needed", title, f"run:{run_id}")
+        decisions = notify_everyone(conn, AGENT, "action_needed", title, dedupe_key)
     for decision in decisions:
         if decision.pushed:
-            log.info("push: notification %s for run %s", decision.notification_id, run_id)
+            log.info("push: notification %s for %s", decision.notification_id, dedupe_key)
 
 
 def digest_workflow_id(repo: str, day: date) -> str:
@@ -77,9 +80,19 @@ def digest_workflow_id(repo: str, day: date) -> str:
 
 @DBOS.workflow()
 def daily_digest(repo: str, day: str) -> str:
-    run_id, staged = _digest_step(repo, digest_workflow_id(repo, date.fromisoformat(day)))
+    event_id = digest_workflow_id(repo, date.fromisoformat(day))
+    for wait_s in (*RETRY_WAITS_S, None):  # a failed event may run again (D36); every try can cost one model call
+        try:
+            run_id, staged = _digest_step(repo, event_id)
+            break
+        except Exception:
+            if wait_s is None:
+                _notify_step(f"The {repo} digest of {day} failed {len(RETRY_WAITS_S) + 1} times. There is no digest for that day.",
+                             f"failed:{event_id}")
+                raise
+            DBOS.sleep(wait_s)  # durable: a restart waits only for the rest
     if start_gate(run_id, staged) is not None:
-        _notify_step(repo, run_id, staged)
+        _notify_step(f"The {repo} digest has {staged} proposal(s) waiting for a decision.", f"run:{run_id}")
     return run_id
 
 
@@ -192,6 +205,13 @@ def run_worker(environ: Mapping[str, str] = os.environ) -> int:
 
     _ = litellm.encoding
     egress.install(egress.default_hosts(environ))
+
+    from warden.agents.github_digest import SKILL_DIR
+    from warden.registry import load_skill
+
+    policy = load_skill(SKILL_DIR).model_policy
+    if not any(family in environ["WARDEN_MODEL"] for family in policy.values()):
+        log.warning("WARDEN_MODEL is outside the agent's model_policy %s: the evals say nothing about this model", policy)
 
     stop = _stop_on_signals()
     try:

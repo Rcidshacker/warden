@@ -46,7 +46,7 @@ _PII_ENTITIES = ["EMAIL_ADDRESS", "PHONE_NUMBER", "CREDIT_CARD", "IBAN_CODE", "U
 
 @lru_cache(maxsize=1)
 def _analyzer():  # loading the spaCy model takes about a second, so do it once
-    # imported here: it takes seconds, and approve, apply and dispatch never need it
+    # imported here: it takes seconds, and approve and apply never need it
     from presidio_analyzer import AnalyzerEngine
     from presidio_analyzer.nlp_engine import NlpEngineProvider
 
@@ -56,7 +56,16 @@ def _analyzer():  # loading the spaCy model takes about a second, so do it once
     return AnalyzerEngine(nlp_engine=nlp, supported_languages=["en"])
 
 
+# spaCy refuses a text over 1,000,000 characters, and a digest prompt can be longer. Pieces end at whitespace.
+# shortcut: personal data with a space in it that lies across a piece boundary is missed; overlap the pieces if that matters.
+_PIECE = re.compile(r".{1,100000}(?:\s|\Z)|.{1,100000}", re.DOTALL)
+
+
 def _redact_pii(text: str) -> str:
+    return "".join(_redact_piece(piece) for piece in _PIECE.findall(text))
+
+
+def _redact_piece(text: str) -> str:
     for r in sorted(_analyzer().analyze(text=text, language="en", entities=_PII_ENTITIES), key=lambda r: r.start, reverse=True):
         text = text[:r.start] + REDACTED + text[r.end:]
     return text

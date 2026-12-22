@@ -6,7 +6,7 @@ A small, governed platform for running AI agents safely. One engineer, one Postg
 
 ## In one paragraph
 
-Agents can write status reports, sort tasks and answer questions, but they can also make things up, leak private data or change things they should not. Warden is the supervision layer: every agent is registered with an owner, a risk tier, a tool grant and a human gate. Runs are durable (they survive a crash), outputs wait for human approval, every prompt, tool call and decision is logged, and agents are evaluated before they may ship. The key rule, an agent may never assign an owner, a due date or a status by itself, is enforced by database permissions, so no prompt trick can break it.
+Agents can write status reports, sort tasks and answer questions, but they can also make things up, leak private data or change things they should not. Warden is the supervision layer: every agent is registered with an owner, a risk tier, a tool grant and a human gate. Runs are durable (they survive a crash), outputs wait for human approval, every prompt, tool call and decision is logged, and an eval gate in CI checks each agent (it has no recorded live run to score yet). The key rule, an agent may never assign an owner, a due date or a status by itself, is enforced by database permissions, so no prompt trick can break it.
 
 ## Why it exists
 

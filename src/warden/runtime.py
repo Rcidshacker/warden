@@ -1,4 +1,4 @@
-"""Thin agent loop over the LiteLLM SDK (D05). Caps (W2.2) and durable steps (DBOS) come later."""
+"""Thin agent loop over the LiteLLM SDK (D05). Cost and time caps are checked before each model call (W2.2)."""
 import json
 import re
 import time

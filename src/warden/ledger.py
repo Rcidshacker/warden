@@ -10,7 +10,8 @@ NEEDED = 5  # timed human runs a task type needs before it has a baseline
 # What warden.record_ledger raises for a run it cannot take: unknown run, pending proposals, already recorded.
 MESSAGES = {
     "P0002": "The run is unknown to the ledger, so nothing was recorded.",
-    "22023": "The run still has pending proposals, so nothing was recorded; decide them first.",
+    "22023": "The run still has proposals that are pending, or approved but not applied, so nothing was recorded.",
+    "23503": "No timed human run has that task type, so nothing was recorded; check the spelling, or add one with warden baseline.",
     "23505": "This run is already in the ledger, so it was not counted again.",
 }
 
