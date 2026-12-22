@@ -11,6 +11,8 @@ import psycopg
 import pytest
 from psycopg import errors
 
+from warden.gate import dispatch_outbox
+
 HOST = os.environ.get("WARDEN_POOLER_HOST", "aws-2-us-east-1.pooler.supabase.com")
 REF = os.environ.get("WARDEN_PROJECT_REF", "cglwpdcdmypmtpddzmoc")
 MODES = [("session", 5432), ("transaction", 6543)]
@@ -95,3 +97,37 @@ def test_other_logins_have_only_their_grants(mode, port):
         _denied(c, "select * from work.work_items")
         _denied(c, "select * from staging.proposals")
         _denied(c, "select * from warden.consents")
+
+
+@pytest.mark.parametrize("mode,port", MODES)
+def test_week2_worker_surface(mode, port):
+    with _connect("worker", port) as c:
+        run_id = c.execute("insert into warden.runs (agent_name, trigger_event_id, status) values ('pooler-test', gen_random_uuid()::text, 'failed') returning run_id").fetchone()[0]
+        assert c.execute("select status from warden.runs where run_id = %s", (run_id,)).fetchone() == ("failed",)
+        c.execute("select * from warden.decided_runs()").fetchall()
+        c.rollback()  # the run never persists
+        for sql in ("update warden.runs set status = 'succeeded'", "delete from warden.runs", "update warden.agents set status = 'active'",
+                    "select * from warden.outbox", "select warden.requeue_outbox(gen_random_uuid())",
+                    "select * from warden.proposal_preview(gen_random_uuid())"):
+            _denied(c, sql)
+
+
+@pytest.mark.parametrize("mode,port", MODES)
+def test_week2_applier_and_approver_surface(mode, port):
+    def never(*args):
+        raise AssertionError("nothing may be sent from this test")
+
+    with _connect("applier", port) as c:
+        if c.execute("select count(*) from warden.outbox where status = 'pending'").fetchone()[0] == 0:
+            assert dispatch_outbox(c, never) == 0  # the dispatcher's first query runs on the real login
+        with pytest.raises(errors.NoDataFound, match="no failed outbox row"):
+            c.execute("select warden.requeue_outbox(gen_random_uuid())")
+        c.rollback()
+        for sql in ("update warden.outbox set payload = '{}'", "delete from warden.outbox", "select * from warden.runs",
+                    "select * from warden.proposal_preview(gen_random_uuid())"):
+            _denied(c, sql)
+    with _connect("approver", port) as c:
+        assert c.execute("select * from warden.proposal_preview(gen_random_uuid())").fetchall() == []
+        c.rollback()
+        for sql in ("select * from warden.outbox", "select warden.requeue_outbox(gen_random_uuid())", "select * from warden.decided_runs()"):
+            _denied(c, sql)
