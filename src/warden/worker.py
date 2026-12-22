@@ -5,9 +5,6 @@ A run that needs a human parks in `gate`, waiting on topic "approval:<run_id>". 
 and sends the wake-up message, so the message always follows database state and cannot be forged by a caller.
 Needs DBOS launched with a system database that is a direct or session-mode connection (D35).
 """
-import time
-from collections.abc import Callable
-
 import psycopg
 from dbos import DBOS, SetWorkflowID, WorkflowHandle
 from dbos._error import DBOSNonExistentWorkflowError
@@ -45,9 +42,3 @@ def relay_once(conn: psycopg.Connection) -> int:
         except DBOSNonExistentWorkflowError:
             continue
     return sent
-
-
-def relay_forever(conn: psycopg.Connection, stop: Callable[[], bool] = lambda: False, poll_s: float = 2.0) -> None:
-    while not stop():
-        relay_once(conn)
-        time.sleep(poll_s)

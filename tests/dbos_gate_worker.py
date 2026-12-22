@@ -7,6 +7,7 @@ The relay connection runs as warden_worker (SET ROLE), so the test also proves t
 import os
 import sys
 import time
+import traceback
 
 import psycopg
 from dbos import DBOS, DBOSConfig
@@ -35,10 +36,21 @@ def main() -> None:
         relay.execute("set role warden_worker")
         while handle.get_status().status in ("PENDING", "ENQUEUED"):
             relay_once(relay)
+            mark(run_id, f"{mode}-polled")
             time.sleep(0.3)
     print("RESULT", handle.get_result(), flush=True)
-    os._exit(0)  # no DBOS.destroy(): it would wait for other recovered gates (10 minute waits) left by earlier runs
 
 
 if __name__ == "__main__":
-    main()
+    # Always exit hard, even on an error. If only the main thread dies, DBOS's threads keep the process alive: it still
+    # takes recovered workflows off the queue but never runs them, so the next worker waits forever.
+    code = 1
+    try:
+        main()
+        code = 0
+    except BaseException:  # noqa: BLE001  report anything, then exit hard
+        traceback.print_exc()
+    finally:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(code)

@@ -49,6 +49,7 @@ Check each, then change its status. Source for the first block: `docs/research/w
 - A working demo run is not an incident record or operating history.
 - A kappa from easy cases is not a calibrated judge.
 - A staged failure is a drill. Label it.
+- A worker process that is still running. If its main thread died, DBOS's threads can keep it alive: it takes recovered runs off the queue and never executes them, so they stay `PENDING` even when a healthy worker is up. Reproduced 2026-12-22 (dbos 3.9.0): recovery hung with two half-dead workers alive and finished once they were stopped. Fix: exit hard on a main-loop failure (P12).
 
 ## Known gaps relative to the posting (do not hide)
 
