@@ -22,12 +22,14 @@ without raising an audit event, so its two send paths are wrapped as well.
 """
 import ipaddress
 import logging
+import re
 import socket
 import sys
 import threading
 from collections.abc import Iterable, Mapping
 from urllib.parse import urlsplit
 
+import psycopg
 from psycopg.conninfo import conninfo_to_dict
 
 log = logging.getLogger(__name__)
@@ -52,7 +54,10 @@ def default_hosts(environ: Mapping[str, str]) -> set[str]:
         if url := environ.get(name):
             hosts.add(urlsplit(url if "//" in url else f"//{url}").hostname or "")
     if url := environ.get("WARDEN_WORKER_DATABASE_URL"):
-        info = conninfo_to_dict(url)
+        try:
+            info = conninfo_to_dict(re.sub(r"^(postgres(?:ql)?)\+\w+://", r"\1://", url))  # SQLAlchemy's +driver
+        except psycopg.Error:
+            raise ValueError("WARDEN_WORKER_DATABASE_URL is not a readable connection string") from None  # may echo the password
         for key in ("host", "hostaddr"):
             hosts.update(str(info.get(key) or "").split(","))
     return hosts - {""}
@@ -103,6 +108,10 @@ def _hook(event: str, args: tuple) -> None:
         return
     if event in ("socket.connect", "socket.sendto", "socket.sendmsg"):
         _check_address(*args)
+    elif event == "socket.getnameinfo":  # a reverse lookup is a query about the address in args[0]
+        _check(args[0][0])
+    elif event == "socket.gethostbyaddr":  # looks a name up forwards, and an address backwards
+        _check(args[0])
     elif event in ("socket.getaddrinfo", "socket.gethostbyname"):
         host = args[0]
         if host and not _is_ip(host):  # a numeric address sends no query; connecting to it is checked above

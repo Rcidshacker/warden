@@ -52,6 +52,9 @@ def test_each_check_can_fail():
     assert check_reply(json.dumps(good), strict) == ["summary does not match 'zzz'"]
     assert check_sample({"reply": json.dumps(good), "error": "cap hit: cost"}, case)
     assert check_sample({"reply": None, "error": None}, case)
+    for prose in ("Add Bearer authentication to the API.", "password: reset flow is broken", "Refresh token: handle expiry"):
+        assert scrub_secrets(prose) == prose
+    assert scrub_secrets("Bearer " + "abc123def456") != "Bearer " + "abc123def456"
     assert scrub_secrets("password=" + "hunter2hunter2") != "password=" + "hunter2hunter2"
 
 

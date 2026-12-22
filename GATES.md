@@ -10,7 +10,7 @@ A build step is done only when its gate passes. Commands assume the repo root (`
 | Python tests | `uv run pytest -q` | all green |
 | Migrations apply | `supabase db reset` (local stack) | applies from empty with no error |
 | DB tests | `supabase test db` | all pgTAP green |
-| Secrets scan | `git grep -nE "(sk-[A-Za-z0-9]{20,}|service_role|BEGIN (RSA|PRIVATE) KEY)" -- . ":!docs" ":!.env.example"` | no hits (planned: add a proper scanner in CI) |
+| Secrets scan | the step "Secrets scan" in `.github/workflows/ci.yml` | no hits |
 | Worker env has no privileged secrets | `uv run python -m warden.tools.check_env worker` | fails if applier URL, approver URL or GitHub writer key is present |
 
 ## Per-step gates

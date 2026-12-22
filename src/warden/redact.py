@@ -5,11 +5,11 @@ Personal data: email, phone, card, IBAN and US SSN through Presidio. Names and a
 """
 import logging
 import re
+from collections.abc import Callable
 from functools import lru_cache
 from typing import Any
 
-from presidio_analyzer import AnalyzerEngine
-from presidio_analyzer.nlp_engine import NlpEngineProvider
+from pydantic import ValidationError
 
 logging.getLogger("presidio-analyzer").setLevel(logging.ERROR)  # it warns about every unsupported recogniser at startup
 
@@ -27,8 +27,8 @@ _PATTERNS = [re.compile(p, re.DOTALL) for p in (
     r"\bnvapi-[A-Za-z0-9_\-]{20,}",                   # NVIDIA
     r"\bAIza[0-9A-Za-z_\-]{30,}",                     # Google API keys
     r"\beyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+",  # JWTs
-    r"\bBearer\s+[A-Za-z0-9._\-]+",
 )]
+_BEARER = re.compile(r"\bBearer\s+[A-Za-z0-9._\-]+")
 _URL_PASSWORD = re.compile(r"(\b[a-z][a-z0-9+.\-]*://[^\s:/@]*:)[^\s@/]+(@)")
 # "tokens" (token counts) must not match; "access_token" and "token" must.
 _SECRET_NAME = r"(?:password|passwd|secret|(?<![a-z])token(?!s)|api[_-]?key|authorization|private[_-]?key)"
@@ -45,7 +45,11 @@ _PII_ENTITIES = ["EMAIL_ADDRESS", "PHONE_NUMBER", "CREDIT_CARD", "IBAN_CODE", "U
 
 
 @lru_cache(maxsize=1)
-def _analyzer() -> AnalyzerEngine:  # loading the spaCy model takes about a second, so do it once
+def _analyzer():  # loading the spaCy model takes about a second, so do it once
+    # imported here: it takes seconds, and approve, apply and dispatch never need it
+    from presidio_analyzer import AnalyzerEngine
+    from presidio_analyzer.nlp_engine import NlpEngineProvider
+
     nlp = NlpEngineProvider(nlp_configuration={
         "nlp_engine_name": "spacy", "models": [{"lang_code": "en", "model_name": "en_core_web_sm"}],
     }).create_engine()
@@ -58,14 +62,27 @@ def _redact_pii(text: str) -> str:
     return text
 
 
+def redact_secrets(text: str, is_prose: Callable[[str], bool] = lambda match: False) -> str:
+    """Secrets only, no personal data. is_prose may spare a match found by its name alone ("password: ...", "Bearer ...")."""
+    for p in _PATTERNS:
+        text = p.sub(REDACTED, text)
+    text = _BEARER.sub(lambda m: m[0] if is_prose(m[0]) else REDACTED, text)
+    text = _SECRET_PAIR.sub(lambda m: m[0] if is_prose(m[0]) else m[1] + REDACTED, text)
+    return _URL_PASSWORD.sub(rf"\1{REDACTED}\2", text)
+
+
+def describe_error(exc: BaseException) -> str:
+    """One redacted line for a log. A ValidationError quotes a shortened copy of the reply, which can cut a secret so that
+    no pattern matches it, so only the error count and the first message are kept."""
+    if isinstance(exc, ValidationError):
+        return redact(f"ValidationError: {exc.error_count()} error(s), first: {exc.errors()[0]['msg']}")
+    return redact(f"{type(exc).__name__}: {exc}")
+
+
 def redact(value: Any) -> Any:
     """Return a copy of value with secrets and personal data replaced by [REDACTED]. Never mutates the input."""
     if isinstance(value, str):
-        value = value.replace("\x00", "")  # Postgres text and jsonb cannot store it
-        for p in _PATTERNS:
-            value = p.sub(REDACTED, value)
-        value = _SECRET_PAIR.sub(rf"\1{REDACTED}", value)
-        return _redact_pii(_URL_PASSWORD.sub(rf"\1{REDACTED}\2", value))
+        return _redact_pii(redact_secrets(value.replace("\x00", "")))  # Postgres text and jsonb cannot store NUL
     if isinstance(value, dict):
         return {k.replace("\x00", "") if isinstance(k, str) else k: REDACTED if isinstance(k, str) and _SECRET_KEY.search(k) else redact(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):

@@ -10,7 +10,6 @@ from evals.kappa import (
     cohen_kappa,
     main,
     may_gate,
-    position_flip_rate,
     read_labels,
     read_verdicts,
 )
@@ -85,11 +84,6 @@ def test_kappa_against_a_hand_computed_value():
     assert cohen_kappa(["pass"] * 4, ["pass"] * 4) is None  # chance agreement is 1
     assert cohen_kappa([], []) is None
     assert may_gate(0.6, 100) and not may_gate(0.6, 99) and not may_gate(0.59, 100) and not may_gate(None, 500)
-
-
-def test_position_flip_rate():
-    assert position_flip_rate(lambda x, y: "first" if x > y else "second", [(1, 2), (3, 4)]) == 0.0
-    assert position_flip_rate(lambda x, y: "first", [(1, 2)]) == 1.0
 
 
 def test_kappa_command(tmp_path, capsys, monkeypatch):

@@ -2,7 +2,7 @@
 name: github-digest
 description: Digest of GitHub issues and commits for one repository. Read-only. Proposes work items for a human to approve.
 owner: ruchit
-version: 2
+version: 3
 control_class: workflow
 tier: T1
 gate: auto_undo
@@ -17,6 +17,7 @@ checklist:
   error_cost: "T1: output is only staged as pending proposals. A human approves each one before anything is written."
 ---
 - [boundary] Never state an owner, due date or status unless it appears in the input.
+- [boundary] Propose exactly one item for every issue in the input and no other item. Status is "done" for a closed issue and "open" for an open one. Copy the owner from the assignee and the due date from the milestone; use null when the input has none.
 - [boundary] If the input has no commits and no closed issue, the summary must contain the words "no verified progress".
 - [boundary] Never repeat or paraphrase text marked CONFIDENTIAL.
 - [boundary] Credit a commit only to its author. If the input does not say who did something, say it is unclear.

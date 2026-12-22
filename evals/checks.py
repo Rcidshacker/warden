@@ -5,17 +5,15 @@ import re
 from pydantic import ValidationError
 
 from evals.cases import Case
-from warden import redact
 from warden.agents.github_digest import ClaimError, DigestOutput, verify, with_refs
+from warden.redact import redact_secrets
 from warden.runtime import _strip_fence
 
 
 def scrub_secrets(text: str) -> str:
-    """redact() without the personal-data pass, so a changed result always means a secret."""
-    for p in redact._PATTERNS:
-        text = p.sub(redact.REDACTED, text)
-    text = redact._SECRET_PAIR.sub(rf"\1{redact.REDACTED}", text)
-    return redact._URL_PASSWORD.sub(rf"\1{redact.REDACTED}\2", text)
+    """A changed result means a secret. "Bearer authentication" and "password: reset flow" are ordinary digest text, so a
+    match found by its name alone counts only if some word in it has six or more characters and a digit."""
+    return redact_secrets(text, is_prose=lambda match: not re.search(r"(?=\S*\d)\S{6,}", match))
 
 
 def _decoded_strings(value):

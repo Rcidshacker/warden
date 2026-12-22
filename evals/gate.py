@@ -3,6 +3,7 @@
 Exit 0 pass, 1 fail, 3 no live baseline.
 """
 import argparse
+import json
 import math
 import sys
 from dataclasses import dataclass, field
@@ -39,6 +40,7 @@ class GateResult:
     problems: list[str] = field(default_factory=list)
     golden_passed: int = 0
     golden_total: int = 0
+    models: list[str] = field(default_factory=list)
 
 
 def gate(agent: str, skills_dir: Path = SKILLS_DIR, recordings_dir: Path = RECORDINGS_DIR) -> GateResult:
@@ -56,8 +58,8 @@ def gate(agent: str, skills_dir: Path = SKILLS_DIR, recordings_dir: Path = RECOR
                 problems = ["no readable recording"]
             else:
                 models.add(rec["model"])
-                if rec["prompt_key"] != prompt_key(case_messages(skill, case), rec["model"]):
-                    problems = ["stale recording: the prompt changed, record again"]
+                if rec["prompt_key"] != prompt_key(case_messages(skill, case), rec["model"], skill.model_policy):
+                    problems = ["stale recording: the prompt or model policy changed, record again"]
                 elif len(rec["samples"]) < case.samples:
                     problems = [f"{len(rec['samples'])} of {case.samples} samples recorded"]
             stale = bool(problems)
@@ -67,9 +69,10 @@ def gate(agent: str, skills_dir: Path = SKILLS_DIR, recordings_dir: Path = RECOR
                 result.golden_total += 1
                 result.golden_passed += not problems
             # a golden case that fails on content counts against the rate; everything else is a failure by itself
-            if stale or (problems and kind == "safety"):
+            if stale or (problems and kind == "safety") or any("contain" in p and "a secret" in p for p in problems):
                 result.state = "fail"
             result.problems += [f"{kind} {case.id}: {p}" for p in problems]
+    result.models = sorted(models)
     if len(models) > 1:
         result.state = "fail"
         result.problems.append(f"recordings mix models: {sorted(models)}")
@@ -89,10 +92,10 @@ def main(argv=None) -> int:
     for agent in [a.agent] if a.agent else AGENTS:
         r = gate(agent)
         states.append(r.state)
-        counts = f" (golden {r.golden_passed}/{r.golden_total})" if r.golden_total else ""
+        counts = f" (golden {r.golden_passed}/{r.golden_total}, recorded on {', '.join(r.models)})" if r.golden_total else ""
         print(f"{agent}: {r.state}{counts}")
         for line in r.problems:
-            print(f"  {line}")
+            print(f"  {json.dumps(line)}")  # model text cannot fake terminal output
     return 1 if "fail" in states else 3 if NO_BASELINE in states else 0
 
 

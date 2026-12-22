@@ -210,3 +210,21 @@ def test_live_baseline():
     if result.state == NO_BASELINE:
         pytest.skip(NO_BASELINE)
     assert result.state == "pass", "\n".join(result.problems)
+
+
+def test_a_secret_in_a_golden_reply_fails_the_gate_by_itself(project, monkeypatch):
+    def pick(case):
+        good = case.simulated.good
+        return {**good, "summary": good["summary"] + " key sk-" + "a1" * 12} if case.id == "g00" else "good"
+
+    baseline(project, monkeypatch, lambda c: json.dumps(r) if isinstance(r := pick(c), dict) else r)
+    result = run_gate(project)
+    assert result.state == "fail" and any("a secret" in p for p in result.problems)
+
+
+def test_changing_the_production_model_makes_recordings_stale(project, monkeypatch):
+    baseline(project, monkeypatch)
+    skill = project[0] / AGENT / "SKILL.md"
+    skill.write_text(skill.read_text(encoding="utf-8").replace("primary: claude", "primary: gemini"), encoding="utf-8")
+    result = run_gate(project)
+    assert result.state == "fail" and any("stale" in p for p in result.problems)

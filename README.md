@@ -2,7 +2,7 @@
 
 A small, governed platform for running AI agents safely. One engineer, one Postgres.
 
-**Status:** planning complete, build not started (set up 2026-12-20). Next step: week 1 in `docs/05-build-plan.md`.
+**Status:** prototype under construction. No real users and no live agent run yet. What is done, what is blocked and why: the status column in `docs/05-build-plan.md`.
 
 ## In one paragraph
 

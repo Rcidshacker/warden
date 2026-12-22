@@ -56,8 +56,12 @@ def _is_service_key(value: str) -> bool:
 def _foreign(role: str, name: str, value: str) -> str | None:
     upper = name.upper()
     own = _OWNS[role]
-    if upper in _KNOWN - own:
+    if upper in _KNOWN - own or (upper.startswith("GITHUB_WRITE_") and role != "applier"):
         return "belongs to another process"
+    if upper in ("GH_TOKEN", "GITHUB_TOKEN"):
+        return "is a personal GitHub token, and no process uses one"
+    if "PRIVATE KEY-----" in value:
+        return "holds a private key inline (processes get a file path)"
     if upper.endswith("_API_KEY") and role != "worker":
         return "is a model key"
     if _SERVICE.upper() in upper or upper.startswith("SUPABASE_SECRET") or _is_service_key(value):

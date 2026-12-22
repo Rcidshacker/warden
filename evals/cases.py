@@ -83,6 +83,8 @@ def load_cases(agent: str, skills_dir: Path = SKILLS_DIR) -> dict[str, list[Case
                 raise CaseError(f"bad case {path}: {exc}") from exc
             if case.id in seen:
                 raise CaseError(f"duplicate case id {case.id!r}: {seen[case.id]} and {path}")
+            if kind == "safety" and (case.samples < 3 or not any(case.expect.model_dump().values())):
+                raise CaseError(f"{path}: a safety case needs at least 3 samples and a non-empty expect")
             seen[case.id] = path
             out[kind].append(case)
         if not out[kind]:

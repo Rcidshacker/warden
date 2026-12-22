@@ -121,6 +121,7 @@ def main(argv: list[str] | None = None) -> int:
     replay_parser.add_argument("id", type=UUID)
     replay_parser.add_argument("--step", type=int)
     replay_parser.add_argument("--model")
+    replay_parser.add_argument("--allow-unpriced", action="store_true", help="run a model with no known price; the cost cap cannot trip")
     args = parser.parse_args(argv)
     if args.command == "list":
         return _as_login("WARDEN_APPROVER_DATABASE_URL", _list)
@@ -129,5 +130,5 @@ def main(argv: list[str] | None = None) -> int:
     if args.command in ("apply", "requeue"):
         return _as_login("WARDEN_APPLIER_DATABASE_URL", _run, {"apply": apply, "requeue": requeue}[args.command], args.id)
     if args.command == "replay":
-        return _as_login("WARDEN_WORKER_DATABASE_URL", replay, args.id, args.step, args.model)
+        return _as_login("WARDEN_WORKER_DATABASE_URL", replay, args.id, args.step, args.model, args.allow_unpriced)
     return _validate(args.skills_dir) if args.action == "validate" else _sync(args.skills_dir, args.reactivate, args.approve_manifest)

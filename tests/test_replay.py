@@ -136,8 +136,8 @@ def test_cap_halt_exits_1_and_names_the_cap(db, monkeypatch, capsys):
 
 
 @pytest.mark.parametrize(("reply", "model", "message"), [
-    ("not json", None, "replay failed: ValidationError"),
-    (CRITIQUE, "no-such-model", "replay failed: ValueError"),
+    ("not json", None, 'replay failed: "ValidationError'),
+    (CRITIQUE, "no-such-model", 'replay failed: "ValueError'),
 ])
 def test_bad_critic_reply_or_unpriced_model_is_one_safe_line(db, monkeypatch, capsys, reply, model, message):
     run_id = two_step_run(db)

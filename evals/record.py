@@ -34,8 +34,9 @@ class NoReply(Exception):
         self.transient = transient
 
 
-def prompt_key(messages: list[dict], model: str) -> str:
-    return hashlib.sha256(canonical({"messages": messages, "model": model}).encode()).hexdigest()
+def prompt_key(messages: list[dict], model: str, policy: dict) -> str:
+    """The skill's model_policy is part of the key, so choosing another production model makes every recording stale."""
+    return hashlib.sha256(canonical({"messages": messages, "model": model, "policy": policy}).encode()).hexdigest()
 
 
 def read_recording(recordings_dir: Path, agent: str, case_id: str) -> dict | None:
@@ -48,8 +49,8 @@ def read_recording(recordings_dir: Path, agent: str, case_id: str) -> dict | Non
         return None
 
 
-def is_current(recording: dict | None, case: Case, key_messages: list[dict], model: str) -> bool:
-    return bool(recording and recording["model"] == model and recording["prompt_key"] == prompt_key(key_messages, model)
+def is_current(recording: dict | None, case: Case, key_messages: list[dict], model: str, policy: dict) -> bool:
+    return bool(recording and recording["model"] == model and recording["prompt_key"] == prompt_key(key_messages, model, policy)
                 and len(recording["samples"]) >= case.samples)
 
 
@@ -94,11 +95,12 @@ def record(agent: str, model: str, *, skills_dir: Path = SKILLS_DIR, recordings_
            sleep=time.sleep) -> list[str]:
     """Record every case that is not current. Returns one line per case that could not be recorded."""
     skill = load_skill(Path(skills_dir) / agent)
+    policy = skill.model_policy
     cases = [c for group in load_cases(agent, skills_dir).values() for c in group]
     if only and only not in {c.id for c in cases}:
         raise ValueError(f"no case {only!r}")
     todo = [c for c in cases if (only is None or c.id == only) and
-            (force or not is_current(read_recording(recordings_dir, agent, c.id), c, case_messages(skill, c), model))][:limit]
+            (force or not is_current(read_recording(recordings_dir, agent, c.id), c, case_messages(skill, c), model, policy))][:limit]
     failed = []
     for n, case in enumerate(todo, 1):
         messages, samples = case_messages(skill, case), []
@@ -121,11 +123,11 @@ def record(agent: str, model: str, *, skills_dir: Path = SKILLS_DIR, recordings_
         path = Path(recordings_dir) / agent / f"{case.id}.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({
-            "case_id": case.id, "model": model, "prompt_key": prompt_key(messages, model),
+            "case_id": case.id, "model": model, "prompt_key": prompt_key(messages, model, policy),
             "recorded_at": datetime.now(UTC).isoformat(timespec="seconds"), "samples": samples,
         }, indent=2) + "\n", encoding="utf-8")
 
-    if all(is_current(read_recording(recordings_dir, agent, c.id), c, case_messages(skill, c), model) for c in cases):
+    if all(is_current(read_recording(recordings_dir, agent, c.id), c, case_messages(skill, c), model, policy) for c in cases):
         names = required_agents(recordings_dir) | {agent}
         marker_file(recordings_dir).write_text("".join(f"{a}\n" for a in sorted(names)), encoding="utf-8")
     return failed

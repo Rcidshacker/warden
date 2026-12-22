@@ -134,3 +134,18 @@ def test_default_hosts():
     })
     assert hosts == set(API_HOSTS) | {"localhost", "db.abc.supabase.co"}
     assert "10.0.0.5" in default_hosts({"WARDEN_WORKER_DATABASE_URL": "host=10.0.0.5 dbname=postgres"})
+
+
+def test_reverse_lookups_are_refused():
+    egress.install([])
+    with pytest.raises(egress.EgressDenied):
+        socket.gethostbyaddr("leak-probe.invalid")
+    with pytest.raises(egress.EgressDenied):
+        socket.getnameinfo(("192.0.2.1", 80), 0)
+
+
+def test_unreadable_worker_url_does_not_leak_the_password():
+    assert "db.example.com" in egress.default_hosts({"WARDEN_WORKER_DATABASE_URL": "postgresql+psycopg://u:hidden@db.example.com/x"})
+    with pytest.raises(ValueError) as caught:
+        egress.default_hosts({"WARDEN_WORKER_DATABASE_URL": "nonsense://u:hidden@h/x"})
+    assert "hidden" not in str(caught.value)

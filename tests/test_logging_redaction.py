@@ -163,6 +163,17 @@ def test_invalid_output_run_is_logged_as_failed(db, monkeypatch):
     assert status == "failed" and error.startswith("ValidationError")
 
 
+def test_a_token_cut_short_by_pydantic_does_not_reach_the_error_column(db, monkeypatch):
+    token = "ghp_" + "Ab1" * 12
+    monkeypatch.setattr(litellm, "completion", lambda **kw: REAL_COMPLETION(
+        model=kw["model"], messages=kw["messages"], mock_response=f"xx {token} {'y' * 200} {token}"))
+    with pytest.raises(ValidationError) as caught:
+        run_agent(MODEL, [{"role": "user", "content": "go"}], {}, Out)
+    assert "ghp_" in str(caught.value)  # the raw message does carry a fragment
+    run_id = log_failed_run(db, "agent_github_digest", "evt-fail-cut", caught.value)
+    assert "ghp_" not in db.execute("select error from warden.runs where run_id = %s", (run_id,)).fetchone()[0]
+
+
 def test_failure_without_events_still_logs_a_failed_run(db):
     run_id = log_failed_run(db, "agent_github_digest", "evt-fail-3", RuntimeError("boom"))  # raised before any model call
     assert db.execute("select status, error from warden.runs where run_id = %s", (run_id,)).fetchone() == ("failed", "RuntimeError: boom")

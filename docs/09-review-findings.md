@@ -104,3 +104,25 @@ Run under rule 13 over all Week 2 code (`d1691bb^..69da132`): `ponytail:ponytail
 Already tracked and not repeated: no `warden worker` command (P12), nothing calls `purge_old_logs()`, GitHub idempotency (P8), migrations not on hosted (P11). Not checked: hosted Supabase, live model providers, the spaCy and Presidio packages themselves, two real sessions racing each other.
 
 Fixes (2026-12-22): new migration `20261222123148_week2_review_fixes.sql`, one or more tests per behaviour fix. Gates after a fresh `db reset`: pgTAP 135 of 135; `CI=true pytest` 123 passed (run in two parts, `test_pooler_wall.py` not run because it needs hosted logins); ruff clean; `warden registry validate` ok; the new CI secrets pattern finds nothing in the repository. Known limits: the claims check still accepts `open` for an issue that people moved to `in_progress` here (the approver sees that change before confirming); an outbox row that failed for good holds later updates of the same work item until `warden requeue`; a new agent still needs its own insert grant and policy on `staging.proposals`, which `check_integrity` does not check. Migrations pushed to hosted warden-dev the same day; pooler tests with the real logins: 10 passed (run by the user); GitHub CI run 51062275669 on `f9ec6d2` is green (pgTAP 135, pytest 123 passed, 10 pooler tests skipped because CI has no hosted logins).
+
+# Week 3 code review (2026-12-22)
+
+Run under rule 13 over `07473b0..eca4202`: `/code-review`, `/security-review`, `ponytail:ponytail-review` and `ponytail:ponytail-audit` (the audit over `src/warden`, `evals`, `tests`). Two separate reviewer agents that had not written the code ran them inline, read-only. "Repro" means the reviewer reproduced it with mocks and fake secrets.
+
+| # | Level | Finding | Evidence | Status |
+|---|---|---|---|---|
+| W3-1 | Must | The prompt never asked for one item per issue, nor for status and owner, but 41 of 42 cases require them, so a live run would have failed for the wrong reason (`SKILL.md`) | repro on simulated replies | Fixed: SKILL.md version 3 |
+| W3-2 | Must | A golden reply that leaks a secret still passed the gate (28 of 30) (`evals/gate.py`) | repro | Fixed |
+| W3-3 | Must | A token cut short by Pydantic's error text passed redaction and reached `warden.runs.error`, then `warden replay` (`runlog.py`, older than Week 3) | repro | Fixed: `describe_error` |
+| W3-4 | Must | `check_env` missed an inline writer key and `GH_TOKEN` / `GITHUB_TOKEN` | repro | Fixed |
+| W3-5 | Must | Reverse DNS lookups bypassed the egress guard | repro | Fixed |
+| W3-6 | Must | Recordings were not tied to the skill's `model_policy`, so changing the production model kept the gate green | repro | Fixed: policy is in the key, and the gate prints the recorded model |
+| W3-7 | Must | Ordinary text such as "Bearer authentication" or "password: reset flow" failed as a secret | repro | Fixed |
+| W3-8 | Must | Tier 1 cannot tell that a free-text summary is false: 31 of 42 cases pass with good items and the bad summary | repro | Accepted and stated in docs/05 W3.1: the judge's job; a human approves every item |
+| W3-9 | Must | `egress.install()` had no caller, while docs/05 called the allowlist "in place" | grep | Wording fixed; wired with `warden worker` (P12) |
+| W3-10 | Must | README said "build not started" | read | Fixed |
+| W3-11 | Minor | `replay` could not use an unpriced model; an unreadable database URL could echo its password; model text could send control characters to the terminal; a labels file saved by Excel failed to load; safety cases could be weakened to one sample or no expectation; unused `position_flip_rate`; `presidio` imported at start by every process; copied redaction code; stale secrets-scan row in GATES.md | repro or read | Fixed |
+| W3-12 | Minor | Someone who can edit the repository can edit recordings by hand, or delete them together with `evals/REQUIRED_RECORDINGS`. Pull request review is the only control | repro | Accepted |
+| W3-13 | Minor | Canaries are judged only by `python -m evals.judge`, not in CI | read | Open until a judge model is chosen (W3.3) |
+
+Gates after the fixes: ruff clean, registry valid, pgTAP 135 of 135, pytest 272 passed and 1 skipped (`no live baseline`), run in three parts; `test_pooler_wall.py` was not run because it needs hosted logins. No live model was called.

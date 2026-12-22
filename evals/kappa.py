@@ -28,13 +28,6 @@ def cohen_kappa(a: list[str], b: list[str]) -> float | None:
     return None if expected >= 1 - 1e-12 else (observed - expected) / (1 - expected)
 
 
-def position_flip_rate(compare, pairs: list[tuple]) -> float:
-    """compare(x, y) returns "first" or "second". A flip is a pair whose winner changes when the two swap places."""
-    if not pairs:
-        raise ValueError("no pairs to compare")
-    return sum(compare(x, y) == compare(y, x) for x, y in pairs) / len(pairs)
-
-
 def may_gate(kappa: float | None, n: int) -> bool:
     return n >= MIN_N and kappa is not None and kappa >= MIN_KAPPA
 
@@ -43,7 +36,7 @@ def read_labels(path: Path = LABELS) -> dict[str, str]:
     """output_id to label. The last row wins, so a relabel replaces and a repeat does not inflate n."""
     if not Path(path).is_file():
         return {}
-    with open(path, encoding="utf-8", newline="") as f:
+    with open(path, encoding="utf-8-sig", newline="") as f:
         return {r["output_id"]: r["label"] for r in csv.DictReader(f)}
 
 

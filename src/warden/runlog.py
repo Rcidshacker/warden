@@ -6,7 +6,7 @@ from uuid import UUID
 import psycopg
 from psycopg.types.json import Jsonb
 
-from warden.redact import redact
+from warden.redact import describe_error, redact
 from warden.runtime import RunResult
 
 
@@ -28,7 +28,7 @@ def log_run(conn: psycopg.Connection, agent_name: str, trigger_event_id: str, re
 
 def log_failed_run(conn: psycopg.Connection, agent_name: str, trigger_event_id: str, exc: Exception) -> UUID:
     """Log a run that raised: status failed, the redacted error, and the steps taken before it failed (exc.events from run_agent)."""
-    return _write(conn, agent_name, trigger_event_id, getattr(exc, "events", []), "failed", redact(f"{type(exc).__name__}: {exc}"), None)
+    return _write(conn, agent_name, trigger_event_id, getattr(exc, "events", []), "failed", describe_error(exc), None)
 
 
 def _write(conn, agent_name, trigger_event_id, events, status, error, output) -> UUID:

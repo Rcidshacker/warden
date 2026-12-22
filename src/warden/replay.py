@@ -9,7 +9,7 @@ from uuid import UUID
 import psycopg
 from pydantic import BaseModel
 
-from warden.redact import redact
+from warden.redact import describe_error
 from warden.runtime import run_agent
 
 COST_CAP_USD = 0.25
@@ -70,7 +70,8 @@ def load_context(conn: psycopg.Connection, run_id: UUID, step: int | None = None
     }
 
 
-def replay(conn: psycopg.Connection, run_id: UUID, step: int | None = None, model: str | None = None) -> int:
+def replay(conn: psycopg.Connection, run_id: UUID, step: int | None = None, model: str | None = None,
+           allow_unpriced: bool = False) -> int:
     """Print the critique of one step. Runs on a warden_worker connection with no transaction open. Returns an exit code.
 
     Model text is printed JSON-encoded, so it cannot fake terminal output.
@@ -85,9 +86,10 @@ def replay(conn: psycopg.Connection, run_id: UUID, step: int | None = None, mode
     data = json.dumps(context).replace("<", "\\u003c")
     messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": f"<data>\n{data}\n</data>"}]
     try:
-        result = run_agent(model, messages, {}, Critique, cost_cap_usd=COST_CAP_USD, max_tokens=MAX_TOKENS)
+        result = run_agent(model, messages, {}, Critique, cost_cap_usd=COST_CAP_USD, max_tokens=MAX_TOKENS,
+                           allow_unpriced=allow_unpriced)
     except Exception as e:  # noqa: BLE001  bad reply, unpriced model or provider error: one safe line, no traceback
-        print(f"replay failed: {type(e).__name__}: {json.dumps(redact(str(e)))}")
+        print(f"replay failed: {json.dumps(describe_error(e))}")
         return 1
     if result.output is None:
         hit = result.events[-1]  # a halted run ends with its cap_hit event
