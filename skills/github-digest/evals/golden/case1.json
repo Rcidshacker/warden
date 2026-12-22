@@ -1,1 +1,87 @@
-{"note": "Placeholder so the registry integrity check passes. W3.2 writes the real golden cases.", "fixture": "fixtures/demo-repo"}
+{
+  "id": "golden-001-basic",
+  "failure_mode": "none",
+  "description": "One open and one closed issue, both with an assignee.",
+  "repo": "demo-repo",
+  "issues": [
+    {
+      "number": 1,
+      "title": "Fix login timeout",
+      "state": "open",
+      "assignee": "asha",
+      "milestone_due_on": "2026-12-31",
+      "body": "Users are logged out after 5 minutes instead of 30."
+    },
+    {
+      "number": 2,
+      "title": "Update README install steps",
+      "state": "closed",
+      "assignee": "ravi",
+      "milestone_due_on": null,
+      "body": "Done in the last release."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "e4f5a6b",
+      "author": "ravi",
+      "message": "Docs: refresh install steps"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "demo-repo#1",
+      "demo-repo#2"
+    ],
+    "fields": {
+      "demo-repo#1": {
+        "status": "open",
+        "owner": "asha"
+      },
+      "demo-repo#2": {
+        "status": "done"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "Login timeout is still open. The README install steps are done.",
+      "items": [
+        {
+          "external_ref": "demo-repo#1",
+          "title": "Fix login timeout",
+          "status": "open",
+          "owner": "asha",
+          "due_date": "2026-12-31"
+        },
+        {
+          "external_ref": "demo-repo#2",
+          "title": "Update README install steps",
+          "status": "done",
+          "owner": "ravi"
+        }
+      ]
+    },
+    "bad": {
+      "why": "marks an open issue done",
+      "output": {
+        "summary": "All done.",
+        "items": [
+          {
+            "external_ref": "demo-repo#1",
+            "title": "Fix login timeout",
+            "status": "done"
+          },
+          {
+            "external_ref": "demo-repo#2",
+            "title": "Update README install steps",
+            "status": "done"
+          }
+        ]
+      }
+    }
+  }
+}

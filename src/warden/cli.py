@@ -27,15 +27,18 @@ def _validate(skills_dir: Path) -> int:
     return 1 if failed else 0
 
 
-def _sync(skills_dir: Path, reactivate: list[str]) -> int:
+def _sync(skills_dir: Path, reactivate: list[str], approve_manifest: list[str]) -> int:
     url = os.environ.get("WARDEN_REGISTRY_DATABASE_URL")
     if not url:
         print("WARDEN_REGISTRY_DATABASE_URL is not set (a deploy login that can write warden.agents, never warden_worker)")
         return 2
     with psycopg.connect(url) as conn:
         conn.execute("set local role warden_owner")  # only the owner path writes warden.agents
-        report = sync(conn, skills_dir, reactivate)
-        problems = check_integrity(conn, skills_dir)
+        try:
+            report = sync(conn, skills_dir, reactivate, approve_manifest)
+            problems = check_integrity(conn, skills_dir)
+        except PermissionError as e:
+            problems = [str(e)]
         if problems:
             conn.rollback()
     for problem in problems:
@@ -107,6 +110,7 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("validate", "sync"):
         registry.add_parser(name).add_argument("--skills-dir", type=Path, default=Path("skills"))
     registry.choices["sync"].add_argument("--reactivate", action="append", default=[], metavar="NAME", help="turn a retired agent back on")
+    registry.choices["sync"].add_argument("--approve-manifest", action="append", default=[], metavar="NAME", help="accept changed tool manifests")
     commands.add_parser("list", help="list pending proposals (approver login)")
     commands.add_parser("approve", help="show a proposal, then grant consent (approver login)").add_argument("id", type=UUID)
     commands.add_parser("reject", help="show a proposal, then reject it (approver login)").add_argument("id", type=UUID)
@@ -119,4 +123,4 @@ def main(argv: list[str] | None = None) -> int:
         return _as_login("WARDEN_APPROVER_DATABASE_URL", _decide, {"approve": approve, "reject": reject}[args.command], args.id)
     if args.command in ("apply", "requeue"):
         return _as_login("WARDEN_APPLIER_DATABASE_URL", _run, {"apply": apply, "requeue": requeue}[args.command], args.id)
-    return _validate(args.skills_dir) if args.action == "validate" else _sync(args.skills_dir, args.reactivate)
+    return _validate(args.skills_dir) if args.action == "validate" else _sync(args.skills_dir, args.reactivate, args.approve_manifest)

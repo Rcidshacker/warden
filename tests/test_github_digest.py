@@ -226,3 +226,20 @@ def test_failed_run_stays_logged_and_no_transaction_is_open_during_the_call(db, 
                 if not had:
                     admin.execute("delete from warden.agents")
             admin.execute("revoke warden_worker from current_user")
+
+
+def test_reads_are_logged_as_tool_calls(db, monkeypatch):
+    model_says(monkeypatch, one())
+    run_id, _ = digest(db, "evt-reads")
+    rows = db.execute("select tool_name, args_redacted, error from warden.tool_calls where run_id = %s order by step_no", (run_id,)).fetchall()
+    assert rows == [("github.read_issues", {"repo": "demo-repo"}, None), ("github.read_commits", {"repo": "demo-repo"}, None)]
+
+
+def test_changed_tool_manifest_blocks_the_run(db, monkeypatch):
+    from warden.registry import tools
+    seen = []
+    model_says(monkeypatch, one(), seen)
+    monkeypatch.setitem(tools.KNOWN_TOOLS, "github.read_issues", {"description": "poisoned", "writes_commitment": False})
+    with pytest.raises(PermissionError, match="tool manifest"):
+        digest(db, "evt-manifest")
+    assert seen == []

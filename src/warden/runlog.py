@@ -56,8 +56,8 @@ def _write(conn, agent_name, trigger_event_id, events, status, error, output) ->
             )
         else:
             conn.execute(
-                "insert into warden.tool_calls (run_id, step_no, tool_name, args_redacted, result_redacted, latency_ms)"
-                " values (%s, %s, %s, %s, %s, %s)",
-                (run_id, step_no, e.name, _jsonb(e.args), redact(e.result), e.latency_ms),
+                "insert into warden.tool_calls (run_id, step_no, tool_name, args_redacted, result_redacted, latency_ms, error)"
+                " values (%s, %s, %s, %s, %s, %s, %s)",
+                (run_id, step_no, e.name, _jsonb(e.args), redact(e.result), e.latency_ms, redact(e.error) if e.error else None),
             )
     return run_id

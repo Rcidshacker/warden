@@ -71,10 +71,13 @@ def role_problem(conn: psycopg.Connection, name: str) -> str | None:
     return None if row[0] else f"{name}: warden_worker may not SET ROLE {agent_role(name)}"
 
 
-def sync(conn: psycopg.Connection, skills_dir: Path, reactivate: Collection[str] = ()) -> SyncReport:
+def sync(conn: psycopg.Connection, skills_dir: Path, reactivate: Collection[str] = (),
+         approve_manifest: Collection[str] = ()) -> SyncReport:
     """Upsert every skill folder into warden.agents; retire rows whose folder is gone. Caller owns the transaction.
 
     A retired agent stays retired unless its name is in `reactivate`, so a deploy cannot undo a manual switch-off.
+    The tool manifest hash is pinned at the first sync. A later change (tool added, description edited) raises
+    PermissionError unless the agent's name is in `approve_manifest`: a silently changed tool is how tool poisoning works.
     Every folder is validated before anything is written, so one bad folder writes nothing.
     Must run as a login allowed to write warden.agents (owner path), never as warden_worker.
     """
@@ -83,6 +86,9 @@ def sync(conn: psycopg.Connection, skills_dir: Path, reactivate: Collection[str]
         r[0]: dict(zip(_COLUMNS, r[1:], strict=True))
         for r in conn.execute(f"select name, {', '.join(_COLUMNS)} from warden.agents")
     }
+    if moved := [n for n, spec in specs.items() if n in existing and n not in approve_manifest
+                 and existing[n]["manifest_sha256"] != spec["manifest_sha256"]]:
+        raise PermissionError(f"tool manifest changed for {moved}: review the tools, then sync with --approve-manifest <name>")
     report = SyncReport()
     for name, spec in specs.items():
         old = existing.get(name)

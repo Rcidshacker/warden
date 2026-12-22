@@ -1,7 +1,8 @@
 """Known tools and their manifests. A skill may only be granted tools listed here.
 
-`writes_commitment` marks a tool that could set an owner, due date or status. Pinned manifest hashes
-(re-approval on change) arrive in W4.2; until then the hash is computed and stored but not compared.
+`writes_commitment` marks a tool that could set an owner, due date or status. The hash over an
+agent's tool manifests is pinned in warden.agents: sync refuses a change without --approve-manifest, and a run whose
+hash differs from the pinned one does not start.
 """
 
 KNOWN_TOOLS: dict[str, dict] = {

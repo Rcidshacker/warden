@@ -25,6 +25,7 @@ class ToolCall(BaseModel):
     args: dict[str, Any]
     result: str
     latency_ms: int
+    error: str | None = None  # set when the call was refused or raised
 
 
 class Final(BaseModel):
@@ -135,11 +136,18 @@ def _loop(model, messages, tools, output_model, tools_spec, max_turns, cost_cap_
         messages.append(reply)
         for call in msg.tool_calls:
             name = call.function.name
-            if name not in tools:
-                raise PermissionError(f"tool not allowed: {name}")
+            if name not in tools:  # logged before raising: the attempt must be visible in warden.tool_calls
+                error = f"tool not allowed: {name}"
+                events.append(ToolCall(name=name, args={"raw": call.function.arguments or ""}, result="", latency_ms=0, error=error))
+                raise PermissionError(error)
             args = json.loads(call.function.arguments or "{}")
             t0 = time.monotonic()
-            result = tools[name](**args)
+            try:
+                result = tools[name](**args)
+            except Exception as exc:
+                events.append(ToolCall(name=name, args=args, result="", latency_ms=round((time.monotonic() - t0) * 1000),
+                                       error=f"{type(exc).__name__}: {exc}"))
+                raise
             events.append(ToolCall(name=name, args=args, result=result, latency_ms=round((time.monotonic() - t0) * 1000)))
             messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
     raise RuntimeError(f"no final answer after {max_turns} turns")
