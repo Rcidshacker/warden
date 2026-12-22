@@ -214,7 +214,7 @@ def run_worker(environ: Mapping[str, str] = os.environ) -> int:
 
     policy = load_skill(SKILL_DIR).model_policy
     if not any(family in environ["WARDEN_MODEL"] for family in policy.values()):
-        log.warning("WARDEN_MODEL is outside the agent's model_policy %s: the evals say nothing about this model", policy)
+        log.warning("WARDEN_MODEL is outside the agent's model_policy %s", policy)
 
     stop = _stop_on_signals()
     try:

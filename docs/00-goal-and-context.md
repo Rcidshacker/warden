@@ -22,15 +22,15 @@ Ruchit Das, Thane, India. Fresher (B.Tech Computer Engineering, AIML, May 2026).
 | Headless model-agnostic runtime | Thin loop plus LiteLLM SDK over Claude, Gemini, Ollama | 01 |
 | Human review gate, atomic rollback | Staging table, consent row, one-transaction apply, outbox. Rollback command not built (D49): `audit_log` keeps before and after | 01, 02 |
 | Complete run logging in the warehouse | `runs`, `steps`, `llm_calls`, `tool_calls` tables (Postgres is the warehouse here) | 01 |
-| Evaluation layer plus CI gate | Golden suites, safety cases, calibrated judge, GitHub Actions gate | 03 |
-| Agent portfolio plus a meta layer | Four agents as skill folders, meta agent that watches the platform | 04 |
+| Evaluation layer plus CI gate | Golden suites, safety cases, GitHub Actions gate. The judge is advisory and not calibrated: no human labels yet (D40) | 03 |
+| Agent portfolio plus a meta layer | One agent as a skill folder. The other agents and the meta agent are not built (L3 to L5) | 04 |
 | Governance enforced in code | Registry, tiers, per-agent roles, consent-gated apply | 02 |
 | Contact design, interruption budget | Per-person token bucket, 3x/day digest, quiet hours | 01 |
 | Platform tooling: compiler, validator, inventory | Skill folders compiled into registry rows by a validator | 04 |
 | Operating measures from production data | Run-log queries, computed per-agent and per-team grades (later) | 01 |
 | The platform's own return | Value ledger with timed baselines. Holdouts not built (L6) | 01 |
 | MCP authoring | Read-only Warden MCP server with pinned tool manifests | 01 |
-| Python on GCP, warehouse, IaC | Python yes. **GCP: deliberately not used.** Postgres replaces the warehouse. OpenTofu for IaC | 01, 06 |
+| Python on GCP, warehouse, IaC | Python yes. **GCP: deliberately not used.** Postgres replaces the warehouse. IaC: not built, OpenTofu was cut (D41) | 01, 06 |
 
 Known gaps this project cannot close: GCP experience, owning a platform as the only engineer for months, a public track record, years of experience. Say so plainly if asked.
 

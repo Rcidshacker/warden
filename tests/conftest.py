@@ -5,6 +5,8 @@ from pathlib import Path
 import psycopg
 import pytest
 
+import warden  # noqa: F401  before LiteLLM, so that it never loads .env (see warden/__init__.py)
+
 DB_URL = os.environ.get("WARDEN_SPIKE_DB_URL", "postgresql://postgres:postgres@127.0.0.1:54322/postgres")
 LOG_URL = os.environ.get("WARDEN_SPIKE_LOG_URL", DB_URL)  # side table may live elsewhere than the DBOS system DB
 WORKER = str(Path(__file__).with_name("dbos_spike_worker.py"))

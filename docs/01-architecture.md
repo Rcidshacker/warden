@@ -110,7 +110,7 @@ Own tables, OTel GenAI attribute names (the spec is still in Development, so ado
 ## Deploy
 
 - Worker and apply service as two separate Fly.io apps (D42): Fly secrets are visible to every Machine of an app, so process groups of one app cannot keep the writer key from the worker. The approver surface is the CLI on the approver's own computer. Files and commands: `infra/fly/`. Not deployed yet.
-- Supabase project via OpenTofu `supabase` provider (Beta) for project settings, added last. SQL objects live in `supabase/migrations/` (D27) applied by Supabase CLI in CI.
+- Supabase project settings are changed by hand: OpenTofu was cut (D41). SQL objects live in `supabase/migrations/` (D27) applied by Supabase CLI in CI.
 - Secrets: Fly secrets for process env. Supabase Vault for DB-side secrets. The GitHub writer key exists only in the apply service environment.
 
 ## Explicitly not in v1

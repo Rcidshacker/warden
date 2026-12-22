@@ -1,4 +1,5 @@
 """Command wiring: the CLI loads no model library, and each command asks only for its own login."""
+import os
 import subprocess
 import sys
 
@@ -13,6 +14,14 @@ def test_importing_the_cli_does_not_load_the_model_library():
     code = "import sys, warden.cli; print([m for m in ('litellm', 'dbos', 'presidio_analyzer') if m in sys.modules])"
     result = subprocess.run([sys.executable, "-c", code], check=False, capture_output=True, text=True, timeout=60)
     assert result.stdout.strip() == "[]", result.stderr
+
+
+def test_loading_the_model_library_reads_no_env_file(tmp_path):
+    (tmp_path / ".env").write_text("WARDEN_PLANTED=1\n", encoding="utf-8")
+    code = "import os, warden.runtime; print('WARDEN_PLANTED' in os.environ)"
+    result = subprocess.run([sys.executable, "-c", code], check=False, capture_output=True, text=True, timeout=60, cwd=tmp_path,
+                            env={**os.environ, "LITELLM_MODE": "DEV"})
+    assert result.stdout.strip() == "False", result.stderr
 
 
 @pytest.mark.parametrize(("argv", "login"), [

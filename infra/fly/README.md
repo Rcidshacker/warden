@@ -41,7 +41,7 @@ fly apps create warden-apply
 "WARDEN_MODEL='$(Read-Host 'LiteLLM model name')'" | fly secrets import -a warden-worker --stage
 ```
 
-Set the key for the provider of that model. For Gemini use the name `GEMINI_API_KEY`.
+Set the key for the provider of that model. For Gemini use the name `GEMINI_API_KEY`, for NVIDIA `NVIDIA_NIM_API_KEY`.
 
 ```powershell
 "ANTHROPIC_API_KEY='$(Read-Host 'Model API key')'" | fly secrets import -a warden-worker --stage

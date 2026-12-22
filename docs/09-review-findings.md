@@ -165,3 +165,12 @@ A third reviewer agent that had written none of the code reviewed the Week 4 fix
 | F-6 | Minor | `warden approve` showed `seen` as a change; the advice in `warden list` was wrong after 7 days; stale GATES.md row; `WORKFLOW_VERSION` not raised | repro or read | Fixed; the version stays 1 because nothing is deployed |
 
 Gates after these fixes: ruff clean, registry valid, pgTAP 181 of 181, pytest 370 passed and 1 skipped (`no live baseline`), in three parts on a fresh `db reset`. These last fixes had no further independent review.
+
+After the final review, while checking the egress list:
+
+| # | Level | Finding | Evidence | Status |
+|---|---|---|---|---|
+| F-7 | Must | LiteLLM loads any `.env` it finds at import, so a worker started in this folder received every login and key in the file after `check_env` had passed. No reviewer found it. It came to light when a debugging command printed the developer's real NVIDIA key into the assistant session. The key is not in git; rotating it is up to Ruchit | repro with a fake `.env` | Fixed: `LITELLM_MODE=PRODUCTION` is forced in `src/warden/__init__.py`, with a test |
+| F-8 | Must | docs/00 and docs/01 still claimed four agents, a meta agent, a calibrated judge and OpenTofu | read | Wording fixed |
+
+Gates after F-7 and F-8: ruff clean, registry valid, pgTAP 181 of 181, pytest 371 passed and 1 skipped, and the image was rebuilt and started locally. F-1 to F-8 had no further independent review.

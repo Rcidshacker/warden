@@ -2,7 +2,7 @@
 
 A governed AI-agent execution platform, built solo by Ruchit Das as a portfolio proof for the Supabase "AI Platform Engineer" role (https://jobs.ashbyhq.com/supabase/3b5d54ca-741b-45ac-bd3f-31605a0d3541). It runs agents safely: durable runs, a human approval gate, structural (database-enforced) governance, evals that gate CI, full run logs, a notification budget and a value ledger.
 
-Stack: Python 3.11+ (uv), Supabase Postgres, DBOS Transact, LiteLLM SDK, Pydantic, pytest, pgTAP, GitHub Actions, GitHub App, MCP Python SDK, Fly.io, OpenTofu (last). Full detail: `docs/01-architecture.md`.
+Stack: Python 3.11+ (uv), Supabase Postgres, DBOS Transact, LiteLLM SDK, Pydantic, pytest, pgTAP, GitHub Actions, GitHub App, MCP Python SDK, Fly.io (config only, not deployed). Full detail: `docs/01-architecture.md`.
 
 ## Read first, in this order
 
