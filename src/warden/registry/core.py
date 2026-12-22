@@ -1,4 +1,6 @@
 """Load skill folders, upsert them into warden.agents, and check that folders, rows and eval cases agree."""
+import hashlib
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -9,7 +11,7 @@ from psycopg.types.json import Jsonb
 from warden.registry.models import Skill
 
 _COLUMNS = ("version", "owner", "tier", "control_class", "tool_grant", "gate", "cost_cap_usd", "time_cap_s",
-            "model_policy", "checklist", "manifest_sha256", "status", "skill_path")
+            "model_policy", "checklist", "manifest_sha256", "status", "skill_path", "skill_sha256")
 
 
 @dataclass
@@ -17,6 +19,7 @@ class SyncReport:
     added: list[str] = field(default_factory=list)
     changed: list[str] = field(default_factory=list)
     removed: list[str] = field(default_factory=list)
+    still_retired: list[str] = field(default_factory=list)
 
 
 def skill_dirs(skills_dir: Path) -> list[Path]:
@@ -34,7 +37,7 @@ def load_skill(folder: Path) -> Skill:
         front = yaml.safe_load(raw) or {}
     if not isinstance(front, dict):
         front = {}
-    return Skill.model_validate({**front, "body": body}, context={"folder": folder.name})
+    return Skill.model_validate({**front, "body": body, "skill_sha256": hashlib.sha256(text.encode()).hexdigest()}, context={"folder": folder.name})
 
 
 def case_problems(folder: Path) -> list[str]:
@@ -52,12 +55,26 @@ def _spec(skill: Skill) -> dict:
         "tool_grant": skill.tool_grant, "gate": skill.gate, "cost_cap_usd": skill.cost_cap_usd,
         "time_cap_s": skill.time_cap_s, "model_policy": skill.model_policy, "checklist": skill.checklist.model_dump(),
         "manifest_sha256": skill.manifest_sha256, "status": "active", "skill_path": f"skills/{skill.name}",
+        "skill_sha256": skill.skill_sha256,
     }
 
 
-def sync(conn: psycopg.Connection, skills_dir: Path) -> SyncReport:
+def agent_role(name: str) -> str:
+    return f"agent_{name.replace('-', '_')}"
+
+
+def role_problem(conn: psycopg.Connection, name: str) -> str | None:
+    """The worker acts as the agent's own database role, so the role must exist and the worker must be able to enter it."""
+    row = conn.execute("select pg_has_role('warden_worker', oid, 'SET') from pg_roles where rolname = %s", (agent_role(name),)).fetchone()
+    if row is None:
+        return f"{name}: database role {agent_role(name)} does not exist (add a migration)"
+    return None if row[0] else f"{name}: warden_worker may not SET ROLE {agent_role(name)}"
+
+
+def sync(conn: psycopg.Connection, skills_dir: Path, reactivate: Collection[str] = ()) -> SyncReport:
     """Upsert every skill folder into warden.agents; retire rows whose folder is gone. Caller owns the transaction.
 
+    A retired agent stays retired unless its name is in `reactivate`, so a deploy cannot undo a manual switch-off.
     Every folder is validated before anything is written, so one bad folder writes nothing.
     Must run as a login allowed to write warden.agents (owner path), never as warden_worker.
     """
@@ -69,6 +86,9 @@ def sync(conn: psycopg.Connection, skills_dir: Path) -> SyncReport:
     report = SyncReport()
     for name, spec in specs.items():
         old = existing.get(name)
+        if old is not None and old["status"] == "retired" and name not in reactivate:
+            spec = {**spec, "status": "retired"}
+            report.still_retired.append(name)
         if old is not None and {**old, "cost_cap_usd": float(old["cost_cap_usd"])} == spec:
             continue
         (report.changed if old else report.added).append(name)
@@ -87,9 +107,11 @@ def sync(conn: psycopg.Connection, skills_dir: Path) -> SyncReport:
 def check_integrity(conn: psycopg.Connection, skills_dir: Path) -> list[str]:
     """Return every disagreement between folders, active rows and eval cases. Empty list means consistent."""
     folders = {p.name: p for p in skill_dirs(skills_dir)}
-    active = {r[0] for r in conn.execute("select name from warden.agents where status = 'active'")}
-    problems = [f"{n}: no registry row (run registry sync)" for n in sorted(folders.keys() - active)]
+    status = dict(conn.execute("select name, status from warden.agents").fetchall())
+    active = {n for n, s in status.items() if s == "active"}
+    problems = [f"{n}: no registry row (run registry sync)" for n in sorted(folders.keys() - status.keys())]
     problems += [f"{n}: registry row but no skill folder" for n in sorted(active - folders.keys())]
+    problems += [p for n in sorted(active) if (p := role_problem(conn, n))]
     for folder in folders.values():
         problems += case_problems(folder)
     return problems

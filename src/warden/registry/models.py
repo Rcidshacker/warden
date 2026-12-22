@@ -42,6 +42,7 @@ class Skill(BaseModel):
     model_policy: dict[str, str]
     checklist: Checklist
     body: str = ""
+    skill_sha256: str = ""  # hash of the whole SKILL.md, set by load_skill
 
     @field_validator("body")
     @classmethod

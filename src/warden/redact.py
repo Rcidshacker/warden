@@ -18,6 +18,10 @@ REDACTED = "[REDACTED]"
 _PATTERNS = [re.compile(p, re.DOTALL) for p in (
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----",
     r"\bsk-[A-Za-z0-9_\-]{8,}",                       # OpenAI/Anthropic style
+    r"\bsb_secret_[A-Za-z0-9_\-]{10,}",                # Supabase
+    r"\bsbp_[A-Za-z0-9_]{20,}",
+    r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b",                  # AWS access key ids
+    r"\bxox[a-z]-[A-Za-z0-9\-]{10,}",                 # Slack
     r"\bgh[pousr]_[A-Za-z0-9]{20,}",                  # GitHub tokens
     r"\bgithub_pat_[A-Za-z0-9_]{20,}",
     r"\bnvapi-[A-Za-z0-9_\-]{20,}",                   # NVIDIA
@@ -25,9 +29,14 @@ _PATTERNS = [re.compile(p, re.DOTALL) for p in (
     r"\beyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+",  # JWTs
     r"\bBearer\s+[A-Za-z0-9._\-]+",
 )]
-_URL_PASSWORD = re.compile(r"(\b[a-z][a-z0-9+.\-]*://[^\s:/@]+:)[^\s@/]+(@)")
+_URL_PASSWORD = re.compile(r"(\b[a-z][a-z0-9+.\-]*://[^\s:/@]*:)[^\s@/]+(@)")
 # "tokens" (token counts) must not match; "access_token" and "token" must.
-_SECRET_KEY = re.compile(r"password|passwd|secret|(?<![a-z])token(?!s)|api[_-]?key|authorization|private[_-]?key", re.IGNORECASE)
+_SECRET_NAME = r"(?:password|passwd|secret|(?<![a-z])token(?!s)|api[_-]?key|authorization|private[_-]?key)"
+_SECRET_KEY = re.compile(_SECRET_NAME, re.IGNORECASE)
+# The same names inside a string: `password=x`, `"password": "x"` and the escaped form JSON takes when nested in JSON.
+_SECRET_PAIR = re.compile(
+    rf"""({_SECRET_NAME}[\w-]{{0,40}}(?:\\*["'])?\s*[:=]\s*)"""
+    r"""(?:(?P<q>\\*["'])[^\n]*?(?<!\\)(?P=q)|\\*["']?(?:(?:Basic|Bearer)\s+)?(?:[^\s"'\\&]|\\\\)+)""", re.IGNORECASE)
 
 
 # Personal data found by Presidio's pattern recognisers (D34). PERSON and LOCATION are left out on purpose:
@@ -52,11 +61,13 @@ def _redact_pii(text: str) -> str:
 def redact(value: Any) -> Any:
     """Return a copy of value with secrets and personal data replaced by [REDACTED]. Never mutates the input."""
     if isinstance(value, str):
+        value = value.replace("\x00", "")  # Postgres text and jsonb cannot store it
         for p in _PATTERNS:
             value = p.sub(REDACTED, value)
+        value = _SECRET_PAIR.sub(rf"\1{REDACTED}", value)
         return _redact_pii(_URL_PASSWORD.sub(rf"\1{REDACTED}\2", value))
     if isinstance(value, dict):
-        return {k: REDACTED if isinstance(k, str) and _SECRET_KEY.search(k) else redact(v) for k, v in value.items()}
+        return {k.replace("\x00", "") if isinstance(k, str) else k: REDACTED if isinstance(k, str) and _SECRET_KEY.search(k) else redact(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
         return [redact(v) for v in value]
     return value

@@ -3,11 +3,18 @@
 Each function runs on a connection logged in as the one role allowed to do it; the database refuses anyone else.
 The worker process uses none of these. The caller owns the transaction (the CLI commits).
 """
+import json
+import logging
 from collections.abc import Callable
+from datetime import timedelta
 from uuid import UUID
 
 import psycopg
 from psycopg.types.json import Jsonb
+
+from warden.redact import redact
+
+log = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 5
 
@@ -20,40 +27,66 @@ def approve(conn: psycopg.Connection, proposal_id: UUID) -> UUID:
     return conn.execute("select warden.grant_consent(%s)", (proposal_id,)).fetchone()[0]
 
 
+def reject(conn: psycopg.Connection, proposal_id: UUID) -> None:
+    conn.execute("select warden.reject_proposal(%s)", (proposal_id,))
+
+
 def apply(conn: psycopg.Connection, proposal_id: UUID) -> None:
     """Apply an approved proposal: canonical write, audit and outbox rows in one transaction, inside the database."""
     conn.execute("select warden.apply_proposal(%s)", (proposal_id,))
 
 
+def requeue(conn: psycopg.Connection, outbox_id: UUID) -> None:
+    """Put a failed outbox row back in the queue (applier login)."""
+    conn.execute("select warden.requeue_outbox(%s)", (outbox_id,))
+
+
+# Due, and no earlier row for the same work item is still unsent: an older update must never land after a newer one.
+_SENDABLE = """o.status = 'pending' and o.next_attempt_at <= now() and not exists (
+    select 1 from warden.outbox e where e.seq < o.seq and e.status <> 'sent' and e.target = o.target
+       and e.payload ->> 'external_ref' = o.payload ->> 'external_ref')"""
+
+
 def dispatch_outbox(conn: psycopg.Connection, send: Sender) -> int:
-    """Send every pending outbox row once. Returns how many were sent.
+    """Send every due outbox row once, oldest first. Returns how many were sent.
 
     Delivery is at-least-once: a crash after `send` but before the row is marked sent means the next run sends it
-    again with the same key (outbox_id), so the receiver must dedupe on the key (W2.8). A row that fails
-    MAX_ATTEMPTS times is marked failed and not retried. Each row has its own transaction when the connection is autocommit.
+    again with the same key (outbox_id), so the receiver must dedupe on the key (W2.8). A failed row waits 1, 5, 25,
+    then 125 minutes; after MAX_ATTEMPTS it is marked failed, logged as an error, and holds later rows for the same
+    work item until `requeue`. Each row has its own transaction when the connection is autocommit.
     """
     sent = 0
-    for (outbox_id,) in conn.execute("select outbox_id from warden.outbox where status = 'pending'").fetchall():
+    for (outbox_id,) in conn.execute("select outbox_id from warden.outbox where status = 'pending' order by seq").fetchall():
         with conn.transaction():
             row = conn.execute(
-                "select target, payload, attempts from warden.outbox where outbox_id = %s and status = 'pending' for update skip locked",
+                f"select o.target, o.payload, o.attempts from warden.outbox o where o.outbox_id = %s and {_SENDABLE} for update of o skip locked",
                 (outbox_id,),
             ).fetchone()
-            if row is None:  # another dispatcher took it
+            if row is None:  # another dispatcher took it, it is not due yet, or an earlier row must go first
                 continue
             target, payload, attempts = row
             try:
                 response = send(str(outbox_id), target, payload)
             except Exception as exc:  # noqa: BLE001  any sender failure is retried, whatever its type
                 failed = attempts + 1 >= MAX_ATTEMPTS
-                conn.execute(
-                    "update warden.outbox set attempts = attempts + 1, status = %s, response = %s where outbox_id = %s",
-                    ("failed" if failed else "pending", Jsonb({"error": f"{type(exc).__name__}: {exc}"}), outbox_id),
-                )
+                _record(conn, outbox_id, "failed" if failed else "pending", {"error": f"{type(exc).__name__}: {exc}"},
+                        timedelta(minutes=5 ** attempts))
+                if failed:
+                    log.error("outbox row %s failed %s times; fix the cause, then run: warden requeue %s", outbox_id, MAX_ATTEMPTS, outbox_id)
                 continue
-            conn.execute(
-                "update warden.outbox set status = 'sent', attempts = attempts + 1, sent_at = now(), response = %s where outbox_id = %s",
-                (Jsonb(response), outbox_id),
-            )
+            _record(conn, outbox_id, "sent", response)
             sent += 1
     return sent
+
+
+def _record(conn: psycopg.Connection, outbox_id: UUID, status: str, response, delay: timedelta = timedelta(0)) -> None:
+    """Record one try. A response that cannot be stored must not undo the record, or the effect would be sent forever."""
+    query = ("update warden.outbox set status = %s, attempts = attempts + 1, response = %s, next_attempt_at = now() + %s,"
+             " sent_at = case when %s then now() end where outbox_id = %s")
+    rest = (delay, status == "sent", outbox_id)
+    try:
+        storable = Jsonb(redact(json.loads(json.dumps(response, default=str))))
+        with conn.transaction():
+            conn.execute(query, (status, storable, *rest))
+    except (psycopg.DataError, TypeError, ValueError, RecursionError) as exc:
+        conn.execute(query, (status, Jsonb({"note": f"response could not be stored: {type(exc).__name__}"}), *rest))

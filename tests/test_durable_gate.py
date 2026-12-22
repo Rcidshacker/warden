@@ -117,3 +117,8 @@ def test_a_run_waits_until_every_proposal_is_decided(db):
     assert r.poll() is None, "gate opened while a proposal was still pending"
     decide(db, "reject_proposal", second)
     assert "RESULT approved" in finish(r, r_out, 60)  # at least one approved, none pending
+
+
+def test_no_gate_for_a_run_that_staged_nothing():
+    from warden.worker import start_gate
+    assert start_gate(str(uuid.uuid4()), 0) is None

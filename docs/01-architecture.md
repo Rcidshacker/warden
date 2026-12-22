@@ -30,7 +30,7 @@ Schemas: `warden` (platform), `staging` (agent proposals), `work` (canonical sha
 - `agent_id`, `name`, `version`, `owner`, `tier` (T0..T3), `control_class` (`single_call|workflow|agent`), `tool_grant` (json list), `gate` (`none|auto_undo|human|human_preview`), `cost_cap_usd`, `time_cap_s`, `model_policy`, `manifest_sha256`, `status`, `skill_path`.
 - Pipeline refuses to start any run for an agent not in this table with status `active`.
 
-`warden.runs`: `run_id`, `agent_id`, `trigger_event_id` (unique), `status`, `started_at`, `ended_at`, `cost_usd`, `cap_hit` (bool), `error`.
+`warden.runs`: `run_id`, `agent_id`, `trigger_event_id` (unique among finished runs, D36), `status`, `started_at`, `ended_at`, `cost_usd`, `cap_hit` (bool), `error`.
 `warden.steps`: `run_id`, `step_no`, `kind` (`llm|tool|gate|apply`), `input_sha256`, `output`, `started_at`, `ended_at`, `error`.
 `warden.llm_calls`: `run_id`, `step_no`, `gen_ai.request.model` style names (`model`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`), `cost_usd`, `prompt_redacted`, `response_redacted`, `raw_sha256`.
 `warden.tool_calls`: `run_id`, `step_no`, `tool_name`, `args_redacted`, `result_redacted`, `latency_ms`, `error`, `manifest_sha256`.
@@ -38,7 +38,7 @@ Schemas: `warden` (platform), `staging` (agent proposals), `work` (canonical sha
 `staging.proposals`: `proposal_id`, `run_id`, `agent_id`, `kind`, `payload` (jsonb), `payload_sha256` (generated column), `status` (`pending|approved|applied|rejected`), `created_at`.
 `warden.consents`: `consent_id`, `proposal_id`, `payload_sha256`, `approver` (identity), `granted_at`, `expires_at`, `used_at`. Written only by `warden.grant_consent`.
 `warden.audit_log`: `audit_id`, `at`, `actor_role`, `action`, `proposal_id`, `before`, `after`.
-`warden.outbox`: `outbox_id` (used as idempotency key), `proposal_id`, `target`, `payload`, `status`, `attempts`, `sent_at`, `response`.
+`warden.outbox`: `outbox_id` (used as idempotency key), `proposal_id`, `target`, `payload`, `status`, `attempts`, `seq` (send order), `next_attempt_at`, `sent_at`, `response`.
 `warden.people`: `person_id`, `iana_timezone`, `quiet_hours`, `daily_budget` (default 3).
 `warden.notifications`: `notification_id`, `person_id`, `agent_id`, `kind` (`digest|action_needed|blocking_gate|incident`), `cost_tokens`, `sent_at`, `deferred_to`, `reason`.
 `warden.ledger`: `ledger_id`, `agent_id`, `task_type`, `accepted_at`, `baseline_minutes`, `review_minutes`, `rework_minutes`, `net_minutes`, `holdout` (bool).

@@ -17,9 +17,11 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Lint
         run: uv run ruff check .
+      - name: Validate skill folders
+        run: uv run warden registry validate
       - name: Secrets scan (names only, see GATES.md)
         run: |
-          if git grep -nP "(sk-[A-Za-z0-9]{20,}|sb_secret_[A-Za-z0-9_]{10,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|BEGIN [A-Z ]*PRIVATE KEY|postgres(ql)?://[^:/@\s]+:[^@\s]{6,}@(?!127\.0\.0\.1|localhost))" -- . ":!.env.example" ":!.github"; then
+          if git grep -nP "(\bsk-[A-Za-z0-9_\-]{20,}|\bnvapi-[A-Za-z0-9_\-]{20,}|\bAIza[0-9A-Za-z_\-]{30,}|\bsb_secret_[A-Za-z0-9_\-]{10,}|\bsbp_[A-Za-z0-9_]{20,}|\b(AKIA|ASIA)[0-9A-Z]{16}\b|\bxox[a-z]-[A-Za-z0-9\-]{10,}|\bgh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|BEGIN [A-Z ]*PRIVATE KEY|postgres(ql)?://[^:/@\s]+:[^@\s]{6,}@(?!127\.0\.0\.1|localhost))" -- . ":!.env.example" ":!.github"; then
             echo "possible secret committed"; exit 1
           fi
 

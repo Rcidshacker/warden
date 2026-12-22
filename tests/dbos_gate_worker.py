@@ -28,7 +28,7 @@ def main() -> None:
     DBOS(config=config)
     DBOS.launch()
     if mode == "start":
-        handle = start_gate(run_id, float(os.environ.get("WARDEN_GATE_WAIT_S", "600")))
+        handle = start_gate(run_id, 1, float(os.environ.get("WARDEN_GATE_WAIT_S", "600")))
         mark(run_id, "waiting")
     else:
         handle = DBOS.retrieve_workflow(gate_workflow_id(run_id))

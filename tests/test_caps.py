@@ -53,3 +53,46 @@ def test_normal_run_does_not_hit_cap(monkeypatch):
     r = run_agent(MODEL, ASK, {}, Out)
     assert r.cap_hit is False
     assert r.output == Out(x=1)
+
+
+def answers(cost=0.0, sleep=0.0, seen=None):
+    def fake(**kw):
+        if seen is not None:
+            seen.append(kw)
+        time.sleep(sleep)
+        r = REAL_COMPLETION(model=kw["model"], messages=kw["messages"], mock_response='{"x": 1}')
+        r._hidden_params["response_cost"] = cost
+        return r
+    return fake
+
+
+@pytest.mark.parametrize(("cost", "sleep", "cap"), [(99.0, 0, "cost"), (0.0, 0.3, "time")])
+def test_a_single_call_over_a_cap_halts(monkeypatch, cost, sleep, cap):
+    monkeypatch.setattr(litellm, "completion", answers(cost, sleep))
+    r = run_agent(MODEL, ASK, {}, Out, cost_cap_usd=0.5, time_cap_s=0.2)
+    assert (r.cap_hit, r.output, r.events[-1].cap) == (True, None, cap)
+
+
+def test_call_gets_the_time_left_and_a_token_limit(monkeypatch):
+    seen = []
+    monkeypatch.setattr(litellm, "completion", answers(seen=seen))
+    run_agent(MODEL, ASK, {}, Out, time_cap_s=60, max_tokens=100)
+    assert 0 < seen[0]["timeout"] <= 60 and seen[0]["max_tokens"] == 100 and seen[0]["max_retries"] == 0
+
+
+def test_timeout_at_the_cap_is_a_cap_hit(monkeypatch):
+    def hang(**kw):
+        time.sleep(kw["timeout"] + 0.05)
+        raise litellm.Timeout("timed out", model=kw["model"], llm_provider="anthropic")
+    monkeypatch.setattr(litellm, "completion", hang)
+    r = run_agent(MODEL, ASK, {}, Out, time_cap_s=0.1)
+    assert r.cap_hit and r.events[-1].cap == "time"
+
+
+def test_unpriced_model_is_refused_before_any_call(monkeypatch):
+    seen = []
+    monkeypatch.setattr(litellm, "completion", answers(seen=seen))
+    with pytest.raises(ValueError, match="no price"):
+        run_agent("nvidia_nim/some/unknown-model", ASK, {}, Out)
+    assert seen == []
+    assert run_agent("nvidia_nim/some/unknown-model", ASK, {}, Out, allow_unpriced=True).output == Out(x=1)

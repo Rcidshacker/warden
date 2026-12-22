@@ -9,9 +9,9 @@ from typing import Literal
 
 import psycopg
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from warden.registry import load_skill
+from warden.registry import agent_role, load_skill, role_problem
 from warden.runlog import log_failed_run, log_run
 from warden.runtime import run_agent
 
@@ -22,10 +22,17 @@ class WorkItemProposal(BaseModel):
     """The payload shape warden.apply_proposal reads. Unknown fields are refused."""
     model_config = ConfigDict(extra="forbid")
     external_ref: str
-    title: str
-    status: Literal["open", "in_progress", "blocked", "done", "cancelled"] = "open"
+    title: str = Field(min_length=1)
+    status: Literal["open", "in_progress", "blocked", "done", "cancelled"] | None = None
     owner: str | None = None
     due_date: date | None = None
+
+    @field_validator("external_ref", "title", "owner")
+    @classmethod
+    def _no_nul(cls, v: str | None) -> str | None:
+        if v and "\x00" in v:
+            raise ValueError("NUL characters are not allowed")
+        return v
 
 
 class DigestOutput(BaseModel):
@@ -54,7 +61,11 @@ class FixtureReader:
 def verify(output: DigestOutput, issues: list[dict]) -> None:
     """Check every claim against the input. This is the boundary line in SKILL.md, enforced in code, not in the prompt."""
     by_ref = {i["ref"]: i for i in issues}
+    seen = set()
     for item in output.items:
+        if item.external_ref in seen:
+            raise ClaimError(f"{item.external_ref}: proposed more than once")
+        seen.add(item.external_ref)
         issue = by_ref.get(item.external_ref)
         if issue is None:
             raise ClaimError(f"{item.external_ref}: not an issue in the input")
@@ -62,21 +73,36 @@ def verify(output: DigestOutput, issues: list[dict]) -> None:
             raise ClaimError(f"{item.external_ref}: owner {item.owner!r} is not the assignee in the input")
         if item.due_date is not None and str(item.due_date) != issue["milestone_due_on"]:
             raise ClaimError(f"{item.external_ref}: due date is not in the input")
-        if item.status == "done" and issue["state"] != "closed":
-            raise ClaimError(f"{item.external_ref}: marked done but the issue is open in the input")
+        proven = "done" if issue["state"] == "closed" else "open"  # the only two states the input can prove
+        if item.status is not None and item.status != proven:
+            raise ClaimError(f"{item.external_ref}: marked {item.status} but the issue is {issue['state']} in the input")
 
 
 def run_digest(conn: psycopg.Connection, reader, repo: str, model: str, trigger_event_id: str,
                skill_dir: Path = SKILL_DIR) -> tuple:
-    """Run one digest. Returns (run_id, number of proposals staged). Runs on a warden_worker connection; caller owns the transaction.
+    """Run one digest. Returns (run_id, number of proposals staged). Runs on a warden_worker connection.
 
-    Refuses to start unless the agent is active in warden.agents. A run that raises is logged as failed and re-raised.
+    Call it with no transaction open: the checks and the writes are then two short committed transactions, with the model
+    call between them, and a failed run stays logged. Inside a caller's transaction they are only savepoints.
+    Refuses to start unless the agent is active in warden.agents and SKILL.md is the synced version.
+    An event that already finished is not run again: the first run's result is returned. A failed event may be retried (D36).
+    A run that raises is logged as failed and re-raised.
     Staged proposals are pending: nothing reaches canonical tables without a human consent.
     """
     skill = load_skill(skill_dir)
-    row = conn.execute("select status from warden.agents where name = %s", (skill.name,)).fetchone()
-    if row is None or row[0] != "active":
-        raise PermissionError(f"agent {skill.name!r} is not active in warden.agents")
+    with conn.transaction():
+        row = conn.execute("select status, skill_sha256 from warden.agents where name = %s", (skill.name,)).fetchone()
+        if row is None or row[0] != "active":
+            raise PermissionError(f"agent {skill.name!r} is not active in warden.agents")
+        if row[1] != skill.skill_sha256:
+            raise PermissionError(f"SKILL.md of {skill.name!r} differs from the registry (run registry sync)")
+        if problem := role_problem(conn, skill.name):
+            raise PermissionError(problem)
+        done = conn.execute(
+            "select run_id, coalesce(jsonb_array_length(output_redacted -> 'items'), 0) from warden.runs"
+            " where trigger_event_id = %s and status <> 'failed'", (trigger_event_id,)).fetchone()
+    if done:
+        return done
 
     issues = [{"ref": f"{repo}#{i['number']}", **i} for i in reader.read_issues(repo)]  # fixed plan: issues,
     commits = reader.read_commits(repo)                                                  # then commits
@@ -92,19 +118,21 @@ def run_digest(conn: psycopg.Connection, reader, repo: str, model: str, trigger_
         result = run_agent(model, messages, {}, DigestOutput, cost_cap_usd=skill.cost_cap_usd, time_cap_s=skill.time_cap_s)
         if result.output is not None:
             verify(result.output, issues)
+        with conn.transaction():
+            run_id = log_run(conn, skill.name, trigger_event_id, result)
+            items = result.output.items if result.output is not None else []  # a cap halted the run: nothing to stage
+            role = agent_role(skill.name)
+            conn.execute(f"set local role {role}")  # only inside this transaction, never a bare SET ROLE (docs/02 rule 5)
+            for item in items:
+                conn.execute(
+                    "insert into staging.proposals (run_id, agent_role, kind, payload) values (%s, %s, 'work_item_upsert', %s)",
+                    # only what the model stated: apply_proposal treats a present key as a change, even when it is null
+                    (run_id, role, Jsonb(item.model_dump(mode="json", exclude_unset=True, exclude_none=True))),
+                )
+            conn.execute("reset role")  # back to the login (warden_worker in production)
+        return run_id, len(items)
     except Exception as exc:
         exc.events = getattr(exc, "events", None) or (result.events if result else [])  # type: ignore[attr-defined]
-        log_failed_run(conn, skill.name, trigger_event_id, exc)
+        with conn.transaction():
+            log_failed_run(conn, skill.name, trigger_event_id, exc)
         raise
-    run_id = log_run(conn, skill.name, trigger_event_id, result)
-    if result.output is None:  # a cap halted the run: nothing to stage
-        return run_id, 0
-    role = f"agent_{skill.name.replace('-', '_')}"
-    conn.execute(f"set local role {role}")  # only inside this transaction, never a bare SET ROLE (docs/02 rule 5)
-    for item in result.output.items:
-        conn.execute(
-            "insert into staging.proposals (run_id, agent_role, kind, payload) values (%s, %s, 'work_item_upsert', %s)",
-            (run_id, role, Jsonb(item.model_dump(mode="json"))),
-        )
-    conn.execute("reset role")  # back to the login (warden_worker in production)
-    return run_id, len(result.output.items)

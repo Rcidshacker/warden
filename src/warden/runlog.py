@@ -17,7 +17,8 @@ def _jsonb(value) -> Jsonb:
 def log_run(conn: psycopg.Connection, agent_name: str, trigger_event_id: str, result: RunResult) -> UUID:
     """Insert the run, its steps, llm_calls and tool_calls. The caller owns the transaction (commit or roll back).
 
-    Runs on a connection logged in as warden_worker. A second call with the same trigger_event_id fails on the unique key.
+    Runs on a connection logged in as warden_worker. A second finished run for the same
+    trigger_event_id fails on the unique key; failed runs do not count, so a failed event can be tried again (D36).
     """
     cap = next((e for e in result.events if e.type == "cap_hit"), None)
     final = next((e for e in result.events if e.type == "final"), None)

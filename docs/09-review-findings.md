@@ -70,35 +70,37 @@ Not checked in this pass: hosted dashboard settings, the `docs/` text, and any c
 
 # Week 2 code review (2026-12-22)
 
-Run under rule 13 over all Week 2 code (`d1691bb^..69da132`): `ponytail:ponytail-audit`, `ponytail:ponytail-review`, `/security-review`, `/code-review` (high). The assistant wrote the code and ran the reviews in one session, without separate reviewer agents, so this is not an independent audit. Findings marked "run" were reproduced on the local database with a mock model; "read" means found by reading only. Nothing is fixed yet.
+Run under rule 13 over all Week 2 code (`d1691bb^..69da132`): `ponytail:ponytail-audit`, `ponytail:ponytail-review`, `/security-review`, `/code-review` (high). The assistant wrote the code and ran the reviews in one session, without separate reviewer agents, so this is not an independent audit. Findings marked "run" were reproduced on the local database with a mock model; "read" means found by reading only. Fixes: see the Status column.
 
 | # | Level | Finding | Evidence | Status |
 |---|---|---|---|---|
-| W2-1 | Must | A digest item with a due date crashes the run (`date` is not JSON serializable) and nothing is logged (`runtime.py` Final event, `runlog.py`) | run: `TypeError` | Open |
-| W2-2 | Must | A proposal that omits owner, due date or status still sends `null`, `null`, `open`, so approving it erases the real values. Brings back Week 1 finding A (`github_digest.py`) | run: `in_progress / asha / 2027-01-15` became `open / null / null` | Open |
-| W2-3 | Must | The claims check covers only status `done`. Invented `cancelled` or `blocked`, and `open` on a closed issue, are staged (`verify`) | run: all 3 staged | Open |
-| W2-4 | Must | Caps do not limit `github-digest`: they are checked only before a call and it makes one call. No timeout is passed (LiteLLM default 6000 s). A model LiteLLM has no price for counts as $0 | run: a $99, 1.2 s call passed caps of $0.50 and 1 s | Open |
-| W2-5 | Must | Redaction misses secrets: `sb_secret_`, `sbp_`, AWS and Slack keys, `password=...`, a secret-named key inside a JSON string (how tool arguments and the prompt data are logged), and URLs with a password but no user (`redact.py`). Security review: medium, the only finding in the first pass | run: all leaked | Open |
-| W2-6 | Must | The failed-run log is lost with a normal caller: `run_digest` logs and re-raises on the same transaction, which then rolls back. Errors while staging or logging are never logged (`github_digest.py`) | run: 0 rows after `with psycopg.connect()` | Open |
-| W2-7 | Must | `warden approve` shows nothing about what is being approved, and there is no command to list, show or reject proposals (`cli.py`). `docs/02` requires a diff preview | read | Open |
-| W2-8 | Should | Outbox retries have no delay, so a short outage uses all 5 tries. The row is then `failed` for good: no alert and no way to requeue (`gate.py`) | run: `failed` after 0.04 s | Open |
-| W2-9 | Should | Outbox rows are not sent in order. After one failed send, an older update can overwrite a newer one outside (`gate.py`; the table has no created time) | run: external title ended as the old one | Open |
-| W2-10 | Should | A repeated event pays for the model call, then fails on the unique key. A failed event can never be retried (`github_digest.py`) | run: 2 paid calls, `UniqueViolation` | Open |
-| W2-11 | Should | The run uses caps and instructions from the file on disk and checks only `status` in the registry. Changed instructions do not change the stored hash | run: ran with a $500 cap, registry said $0.50 | Open |
-| W2-12 | Should | `check_integrity` is called only by tests, and CI does not run `warden registry validate` | read (grep) | Open |
-| W2-13 | Should | The database transaction stays open during the model call | read | Open |
+| W2-1 | Must | A digest item with a due date crashes the run (`date` is not JSON serializable) and nothing is logged (`runtime.py` Final event, `runlog.py`) | run: `TypeError` | Fixed 2026-12-22 |
+| W2-2 | Must | A proposal that omits owner, due date or status still sends `null`, `null`, `open`, so approving it erases the real values. Brings back Week 1 finding A (`github_digest.py`) | run: `in_progress / asha / 2027-01-15` became `open / null / null` | Fixed 2026-12-22 |
+| W2-3 | Must | The claims check covers only status `done`. Invented `cancelled` or `blocked`, and `open` on a closed issue, are staged (`verify`) | run: all 3 staged | Fixed 2026-12-22 |
+| W2-4 | Must | Caps do not limit `github-digest`: they are checked only before a call and it makes one call. No timeout is passed (LiteLLM default 6000 s). A model LiteLLM has no price for counts as $0 | run: a $99, 1.2 s call passed caps of $0.50 and 1 s | Fixed 2026-12-22 |
+| W2-5 | Must | Redaction misses secrets: `sb_secret_`, `sbp_`, AWS and Slack keys, `password=...`, a secret-named key inside a JSON string (how tool arguments and the prompt data are logged), and URLs with a password but no user (`redact.py`). Security review: medium, the only finding in the first pass | run: all leaked | Fixed 2026-12-22 |
+| W2-6 | Must | The failed-run log is lost with a normal caller: `run_digest` logs and re-raises on the same transaction, which then rolls back. Errors while staging or logging are never logged (`github_digest.py`) | run: 0 rows after `with psycopg.connect()` | Fixed 2026-12-22 |
+| W2-7 | Must | `warden approve` shows nothing about what is being approved, and there is no command to list, show or reject proposals (`cli.py`). `docs/02` requires a diff preview | read | Fixed 2026-12-22 |
+| W2-8 | Should | Outbox retries have no delay, so a short outage uses all 5 tries. The row is then `failed` for good: no alert and no way to requeue (`gate.py`) | run: `failed` after 0.04 s | Fixed 2026-12-22 |
+| W2-9 | Should | Outbox rows are not sent in order. After one failed send, an older update can overwrite a newer one outside (`gate.py`; the table has no created time) | run: external title ended as the old one | Fixed 2026-12-22 |
+| W2-10 | Should | A repeated event pays for the model call, then fails on the unique key. A failed event can never be retried (`github_digest.py`) | run: 2 paid calls, `UniqueViolation` | Fixed 2026-12-22 |
+| W2-11 | Should | The run uses caps and instructions from the file on disk and checks only `status` in the registry. Changed instructions do not change the stored hash | run: ran with a $500 cap, registry said $0.50 | Fixed 2026-12-22 |
+| W2-12 | Should | `check_integrity` is called only by tests, and CI does not run `warden registry validate` | read (grep) | Fixed 2026-12-22 |
+| W2-13 | Should | The database transaction stays open during the model call | read | Fixed 2026-12-22 |
 | W2-14 | Should | Every relay poll re-sends the wake-up for every run decided in the last 8 days (`worker.py`) | read | Open |
-| W2-15 | Should | A run with zero proposals is never "decided", so a gate for it would wait 7 days. Start a gate only when something was staged (P12) | run: 0 rows in `decided_runs()` | Open |
+| W2-15 | Should | A run with zero proposals is never "decided", so a gate for it would wait 7 days. Start a gate only when something was staged (P12) | run: 0 rows in `decided_runs()` | Fixed 2026-12-22 |
 | W2-16 | Should | Redaction is slow (5.3 s per 100 KB) and redacts the whole message history again for every model call | run | Open |
 | W2-17 | Nice | The same database test fixture is copied into 4 test files | read | Open |
 | W2-18 | Nice | Stale text: `docs/02` says the applier can only execute `apply_proposal`; the `runs.agent_name` comment promises a foreign key that was never added; `GATES.md` still says "(planned)" for W2.1 to W2.3 | read | Open |
-| W2-19 | Must | Second pass. If the API reply cannot be stored, an effect that already succeeded is sent again on every poll without limit, and later rows are never reached (`gate.py`) | run: 7 polls, 7 sends, still `pending` with 0 attempts | Open |
-| W2-20 | Should | Second pass. `registry sync` turns a manually retired agent back to `active` (`registry/core.py`) | run | Open |
-| W2-21 | Should | Second pass. One issue can yield several conflicting proposals, and an empty title is accepted (`verify`) | run: 3 staged for one issue | Open |
-| W2-22 | Should | Second pass. A valid JSON answer inside a Markdown code fence fails the whole run (`runtime.py`) | run with a mock reply; how often live models do this is not measured | Open |
-| W2-23 | Should | Second pass. A NUL character in the model output crashes logging, so the paid run leaves no log (`runlog.py`) | run: `UntranslatableCharacter` | Open |
-| W2-24 | Should | Second pass. An agent without its database role passes `check_integrity`, then fails after a paid model call | run | Open |
-| W2-25 | Should | Second pass. Sender error text is stored in `warden.outbox.response` without redaction, so a token in an error message would be kept (`gate.py`). Matters once the real sender (P8) exists | run with a mock sender | Open |
-| W2-26 | Should | Second pass, older than Week 2. The CI secrets scan does not match current Anthropic, OpenAI project, NVIDIA or Google key shapes (`ci.yml`) | run: none of 4 matched | Open |
+| W2-19 | Must | Second pass. If the API reply cannot be stored, an effect that already succeeded is sent again on every poll without limit, and later rows are never reached (`gate.py`) | run: 7 polls, 7 sends, still `pending` with 0 attempts | Fixed 2026-12-22 |
+| W2-20 | Should | Second pass. `registry sync` turns a manually retired agent back to `active` (`registry/core.py`) | run | Fixed 2026-12-22 |
+| W2-21 | Should | Second pass. One issue can yield several conflicting proposals, and an empty title is accepted (`verify`) | run: 3 staged for one issue | Fixed 2026-12-22 |
+| W2-22 | Should | Second pass. A valid JSON answer inside a Markdown code fence fails the whole run (`runtime.py`) | run with a mock reply; how often live models do this is not measured | Fixed 2026-12-22 |
+| W2-23 | Should | Second pass. A NUL character in the model output crashes logging, so the paid run leaves no log (`runlog.py`) | run: `UntranslatableCharacter` | Fixed 2026-12-22 |
+| W2-24 | Should | Second pass. An agent without its database role passes `check_integrity`, then fails after a paid model call | run | Fixed 2026-12-22 |
+| W2-25 | Should | Second pass. Sender error text is stored in `warden.outbox.response` without redaction, so a token in an error message would be kept (`gate.py`). Matters once the real sender (P8) exists | run with a mock sender | Fixed 2026-12-22 |
+| W2-26 | Should | Second pass, older than Week 2. The CI secrets scan does not match current Anthropic, OpenAI project, NVIDIA or Google key shapes (`ci.yml`) | run: none of 4 matched | Fixed 2026-12-22 |
 
 Already tracked and not repeated: no `warden worker` command (P12), nothing calls `purge_old_logs()`, GitHub idempotency (P8), migrations not on hosted (P11). Not checked: hosted Supabase, live model providers, the spaCy and Presidio packages themselves, two real sessions racing each other.
+
+Fixes (2026-12-22): new migration `20261222123148_week2_review_fixes.sql`, one or more tests per behaviour fix. Gates after a fresh `db reset`: pgTAP 135 of 135; `CI=true pytest` 123 passed (run in two parts, `test_pooler_wall.py` not run because it needs hosted logins); ruff clean; `warden registry validate` ok; the new CI secrets pattern finds nothing in the repository. Known limits: the claims check still accepts `open` for an issue that people moved to `in_progress` here (the approver sees that change before confirming); an outbox row that failed for good holds later updates of the same work item until `warden requeue`; a new agent still needs its own insert grant and policy on `staging.proposals`, which `check_integrity` does not check. Not on hosted, not run on GitHub CI.

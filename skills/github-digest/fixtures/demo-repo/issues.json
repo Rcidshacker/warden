@@ -1,5 +1,5 @@
 [
-  {"number": 1, "title": "Fix login timeout", "state": "open", "assignee": "asha", "milestone_due_on": null,
+  {"number": 1, "title": "Fix login timeout", "state": "open", "assignee": "asha", "milestone_due_on": "2026-12-31",
    "body": "Users are logged out after 5 minutes instead of 30."},
   {"number": 2, "title": "Update README install steps", "state": "closed", "assignee": "ravi", "milestone_due_on": null,
    "body": "Done in the last release."},

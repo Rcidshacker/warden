@@ -22,8 +22,14 @@ def gate(run_id: str, wait_s: float = WAIT_S) -> str:
     return DBOS.recv(f"approval:{run_id}", timeout_seconds=wait_s) or "expired"
 
 
-def start_gate(run_id: str, wait_s: float = WAIT_S) -> WorkflowHandle:
-    """Start the gate once per run: the workflow id is derived from the run, so a second call joins the first."""
+def start_gate(run_id: str, staged: int, wait_s: float = WAIT_S) -> WorkflowHandle | None:
+    """Start the gate once per run: the workflow id is derived from the run, so a second call joins the first.
+
+    `staged` is the proposal count from run_digest. With 0 there is nothing to decide, decided_runs() would never report
+    the run, and the gate would wait until it expired, so none is started and None is returned.
+    """
+    if staged < 1:
+        return None
     with SetWorkflowID(gate_workflow_id(run_id)):
         return DBOS.start_workflow(gate, run_id, wait_s)
 

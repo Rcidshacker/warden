@@ -5,6 +5,7 @@ Seams: warden.gate.approve / apply / dispatch_outbox and the `warden approve` / 
 Each role is entered with SET LOCAL ROLE from a session that was granted the roles for this test only;
 everything is rolled back. Real-login checks through the pooler live in test_pooler_wall.py.
 """
+import datetime
 import json
 import os
 import uuid
@@ -14,10 +15,11 @@ import litellm
 import psycopg
 import pytest
 from conftest import DB_URL
+from psycopg.types.json import Jsonb
 
 from warden.agents.github_digest import FixtureReader, run_digest
 from warden.cli import main
-from warden.gate import apply, approve, dispatch_outbox
+from warden.gate import apply, approve, dispatch_outbox, requeue
 from warden.registry import sync
 
 REAL_COMPLETION = litellm.completion  # captured before any monkeypatch replaces it
@@ -105,6 +107,103 @@ def test_approve_apply_dispatch_end_to_end(db, proposal):
     assert dispatch_outbox(db, api) == 0 and len(api.calls) == 1  # a sent row is never sent again
 
 
+def make_due(db):
+    as_role(db, "warden_owner")
+    db.execute("update warden.outbox set next_attempt_at = now()")
+    as_role(db, "warden_applier")
+
+
+def applied(db, ref, title):
+    """An approved and applied proposal, so its outbox row is waiting."""
+    as_role(db, "warden_owner")
+    pid = db.execute("insert into staging.proposals (run_id, agent_role, payload) values (gen_random_uuid(), 'agent_github_digest', %s) returning proposal_id",
+                     (Jsonb({"external_ref": ref, "title": title}),)).fetchone()[0]
+    as_role(db, "warden_approver")
+    approve(db, pid)
+    as_role(db, "warden_applier")
+    apply(db, pid)
+    return pid
+
+
+def test_older_update_is_never_sent_after_a_newer_one(db):
+    applied(db, "o#1", "OLD")
+    applied(db, "o#1", "NEW")
+    applied(db, "o#2", "OTHER")
+    titles, failures = [], ["blip"]
+
+    def send(key, target, payload):
+        if payload["title"] == "OLD" and failures:
+            raise ConnectionError(failures.pop())
+        titles.append(payload["title"])
+        return {}
+    dispatch_outbox(db, send)
+    assert titles == ["OTHER"]  # NEW waits for OLD, other items do not
+    make_due(db)
+    dispatch_outbox(db, send)
+    assert titles == ["OTHER", "OLD", "NEW"]
+
+
+@pytest.mark.parametrize("response", [{"at": datetime.datetime(2026, 1, 1)}, {"x": float("nan")}, {"x": "\ud800"}, {("a", 1): 1}])
+def test_a_response_that_cannot_be_stored_is_still_one_send(db, response):
+    pid = applied(db, "o#3", "T")
+    calls = []
+
+    def send(*a):
+        calls.append(a)
+        return response
+    assert dispatch_outbox(db, send) == 1
+    dispatch_outbox(db, send)
+    assert len(calls) == 1
+    assert db.execute("select status, attempts from warden.outbox where proposal_id = %s", (pid,)).fetchone() == ("sent", 1)
+
+
+def test_sender_error_is_redacted(db):
+    pid = applied(db, "o#4", "T")
+    token = "ghs_" + "A" * 24
+
+    def send(*a):
+        raise ConnectionError(f"401 for Authorization: Bearer {token}")
+    dispatch_outbox(db, send)
+    stored = str(db.execute("select response from warden.outbox where proposal_id = %s", (pid,)).fetchone())
+    assert token not in stored and "ConnectionError" in stored
+
+
+class SameConnection:
+    """Lets the command use the test's rolled-back transaction instead of a login of its own."""
+
+    def __init__(self, db):
+        self.db = db
+
+    def __enter__(self):
+        return self.db
+
+    def __exit__(self, *a):
+        return False
+
+
+def test_approver_sees_the_change_and_must_confirm(db, monkeypatch, capsys):
+    applied(db, "o#5", "Before")
+    as_role(db, "warden_owner")
+    pid = db.execute("insert into staging.proposals (agent_role, payload) values ('agent_github_digest', %s) returning proposal_id",
+                     (Jsonb({"external_ref": "o#5", "title": "After\x1b[2J"}),)).fetchone()[0]
+    monkeypatch.setenv("WARDEN_APPROVER_DATABASE_URL", "unused")
+    monkeypatch.setattr(psycopg, "connect", lambda *a, **k: SameConnection(db))
+
+    def status():
+        return db.execute("select status from staging.proposals where proposal_id = %s", (pid,)).fetchone()[0]
+    as_role(db, "warden_approver")
+    assert main(["list"]) == 0
+    assert str(pid) in capsys.readouterr().out
+    monkeypatch.setattr("builtins.input", lambda _: "")
+    assert main(["approve", str(pid)]) == 1 and status() == "pending"
+    out = capsys.readouterr().out
+    assert '"Before" -> "After' in out and "\x1b" not in out
+    monkeypatch.setattr("builtins.input", lambda _: "y")
+    assert main(["approve", str(pid)]) == 0 and status() == "approved"
+    assert main(["reject", str(pid)]) == 0 and status() == "rejected"
+    assert main(["approve", str(uuid.uuid4())]) == 1
+
+
 def test_apply_without_consent_is_denied(db, proposal):
     as_role(db, "warden_applier")
     denied(db, apply, proposal)
@@ -139,6 +238,8 @@ def test_failed_send_is_retried_with_the_same_key(db, proposal):
     api = MockApi(fail_times=1)
     assert dispatch_outbox(db, api) == 0  # outage: row stays pending, attempt recorded
     assert db.execute("select status, attempts from warden.outbox where proposal_id = %s", (proposal,)).fetchone() == ("pending", 1)
+    assert dispatch_outbox(db, api) == 0 and len(api.calls) == 1  # not due yet
+    make_due(db)
     assert dispatch_outbox(db, api) == 1
     assert len({c[0] for c in api.calls}) == 1 and len(api.calls) == 2  # two tries, one key, one effect
     assert len(api.effects) == 1
@@ -152,9 +253,14 @@ def test_a_row_that_keeps_failing_is_marked_failed_and_dropped(db, proposal):
     api = MockApi(fail_times=99)
     for _ in range(5):
         dispatch_outbox(db, api)
+        make_due(db)
     assert db.execute("select status, attempts from warden.outbox where proposal_id = %s", (proposal,)).fetchone() == ("failed", 5)
     dispatch_outbox(db, api)
     assert len(api.calls) == 5  # no further tries
+    outbox_id = db.execute("select outbox_id from warden.outbox where proposal_id = %s", (proposal,)).fetchone()[0]
+    requeue(db, outbox_id)
+    api.fail_times = 0
+    assert dispatch_outbox(db, api) == 1
 
 
 def test_commands_read_only_their_own_login(monkeypatch, capsys):

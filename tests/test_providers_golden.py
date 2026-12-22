@@ -58,7 +58,7 @@ def shape(events):
 @pytest.mark.parametrize("model", MODELS)
 def test_each_provider_gives_valid_output_and_events(model, monkeypatch):
     replay(monkeypatch)
-    result = run_agent(model, [{"role": "user", "content": "digest demo"}], {"count_issues": count_issues}, Digest, tools_spec=TOOLS_SPEC)
+    result = run_agent(model, [{"role": "user", "content": "digest demo"}], {"count_issues": count_issues}, Digest, tools_spec=TOOLS_SPEC, allow_unpriced=True)
     assert result.output == Digest(summary="3 open issues in demo", issue_count=3)
     assert [e.type for e in result.events] == ["llm_call", "tool_call", "llm_call", "final"]
     tool = result.events[1]
@@ -69,7 +69,7 @@ def test_event_schema_identical_across_providers(monkeypatch):
     shapes = []
     for model in MODELS:
         replay(monkeypatch)
-        r = run_agent(model, [{"role": "user", "content": "digest demo"}], {"count_issues": count_issues}, Digest, tools_spec=TOOLS_SPEC)
+        r = run_agent(model, [{"role": "user", "content": "digest demo"}], {"count_issues": count_issues}, Digest, tools_spec=TOOLS_SPEC, allow_unpriced=True)
         shapes.append(shape(r.events))
     assert shapes[0] == shapes[1] == shapes[2]
 
@@ -84,3 +84,9 @@ def test_tool_outside_allowlist_is_refused(monkeypatch):
     replay(monkeypatch)
     with pytest.raises(PermissionError):
         run_agent(MODELS[0], [{"role": "user", "content": "digest demo"}], {}, Digest, tools_spec=TOOLS_SPEC)
+
+
+def test_json_in_one_code_fence_is_accepted(monkeypatch):
+    replay(monkeypatch, final_text=f"```json\n{FINAL_JSON}\n```")
+    r = run_agent(MODELS[0], [{"role": "user", "content": "digest demo"}], {"count_issues": count_issues}, Digest, tools_spec=TOOLS_SPEC)
+    assert r.output.issue_count == 3

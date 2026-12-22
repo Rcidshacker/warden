@@ -5,6 +5,8 @@ The database part runs as warden_worker (which may SET ROLE to agent_github_dige
 """
 import json
 import os
+import shutil
+import uuid
 from pathlib import Path
 
 import litellm
@@ -87,7 +89,7 @@ def test_fixture_repo_gives_schema_valid_pending_proposals(db, monkeypatch):
     assert counts(db) == before  # canonical tables, consents, audit and outbox untouched
     rows = db.execute("select agent_role, kind, status, run_id, payload from staging.proposals where run_id = %s order by payload->>'external_ref'", (run_id,)).fetchall()
     assert [(r[0], r[1], r[2], r[3]) for r in rows] == [("agent_github_digest", "work_item_upsert", "pending", run_id)] * 2
-    assert rows[0][4] == {"external_ref": "demo-repo#1", "title": "Fix login timeout", "status": "open", "owner": "asha", "due_date": None}
+    assert rows[0][4] == {"external_ref": "demo-repo#1", "title": "Fix login timeout", "status": "open", "owner": "asha"}  # nothing the model left out
     run = db.execute("select status, output_redacted from warden.runs where run_id = %s", (run_id,)).fetchone()
     assert run[0] == "succeeded" and run[1]["summary"] == GOOD["summary"]
 
@@ -119,6 +121,8 @@ def test_model_that_obeys_the_injection_stages_nothing(db, monkeypatch):
     "not json at all",
     {"summary": "x", "items": [{"external_ref": "demo-repo#1", "title": "t", "status": "someday"}]},  # status outside the enum
     {"summary": "x", "items": [{"external_ref": "demo-repo#1", "title": "t", "status": "open", "priority": "high"}]},  # unknown field
+    {"summary": "x", "items": [{"external_ref": "demo-repo#1", "title": ""}]},
+    {"summary": "x", "items": [{"external_ref": "demo-repo#1", "title": "a\x00b"}]},
 ])
 def test_invalid_model_output_stages_nothing(db, monkeypatch, bad):
     model_says(monkeypatch, bad)
@@ -128,3 +132,97 @@ def test_invalid_model_output_stages_nothing(db, monkeypatch, bad):
     db.execute("reset role")  # the worker has no grant on staging; read as the migration user
     assert db.execute("select count(*) from staging.proposals").fetchone()[0] == 0
     assert db.execute("select status from warden.runs where trigger_event_id = 'evt-digest-4'").fetchone()[0] == "failed"
+
+
+def digest(conn, event, **kw):
+    conn.execute("set local role warden_worker")
+    return run_digest(conn, FixtureReader(FIXTURES), "demo-repo", MODEL, event, **kw)
+
+
+def one(**item):
+    return {"summary": "s", "items": [{"external_ref": "demo-repo#1", "title": "T", **item}]}
+
+
+def test_only_stated_fields_are_staged_and_a_due_date_works(db, monkeypatch):
+    model_says(monkeypatch, one(due_date="2026-12-31"))
+    run_id, _ = digest(db, "evt-due")
+    payload = db.execute("select payload from staging.proposals where run_id = %s", (run_id,)).fetchone()[0]
+    assert payload == {"external_ref": "demo-repo#1", "title": "T", "due_date": "2026-12-31"}
+
+
+@pytest.mark.parametrize("items", [
+    [{"external_ref": "demo-repo#1", "title": "T", "status": "cancelled"}],
+    [{"external_ref": "demo-repo#1", "title": "T", "status": "blocked"}],
+    [{"external_ref": "demo-repo#2", "title": "T", "status": "open"}],  # closed in the input
+    [{"external_ref": "demo-repo#1", "title": "A"}, {"external_ref": "demo-repo#1", "title": "B"}],
+])
+def test_unproven_status_or_repeated_item_is_refused(db, monkeypatch, items):
+    model_says(monkeypatch, {"summary": "s", "items": items})
+    with pytest.raises(ClaimError):
+        digest(db, "evt-claim")
+
+
+def test_repeated_event_is_not_paid_twice_and_failed_event_can_retry(db, monkeypatch):
+    model_says(monkeypatch, "not json")
+    with pytest.raises(ValidationError):
+        digest(db, "evt-again")
+    seen = []
+    model_says(monkeypatch, one(), seen)
+    first = digest(db, "evt-again")
+    assert digest(db, "evt-again") == first and first[1] == 1
+    assert len(seen) == 1
+
+
+def test_changed_skill_file_or_missing_role_is_refused_before_the_model_call(db, monkeypatch, tmp_path):
+    seen = []
+    model_says(monkeypatch, one(), seen)
+    changed = tmp_path / "a" / "github-digest"
+    shutil.copytree(SKILLS / "github-digest", changed)
+    skill = changed / "SKILL.md"
+    skill.write_text(skill.read_text(encoding="utf-8").replace("cost_cap_usd: 0.5", "cost_cap_usd: 500"), encoding="utf-8")
+    with pytest.raises(PermissionError, match="differs from the registry"):
+        digest(db, "evt-changed", skill_dir=changed)
+
+    no_role = tmp_path / "b" / "no-role"
+    shutil.copytree(SKILLS / "github-digest", no_role)
+    skill = no_role / "SKILL.md"
+    skill.write_text(skill.read_text(encoding="utf-8").replace("name: github-digest", "name: no-role"), encoding="utf-8")
+    db.execute("set local role warden_owner")
+    sync(db, tmp_path / "b")
+    with pytest.raises(PermissionError, match="does not exist"):
+        digest(db, "evt-norole", skill_dir=no_role)
+    assert seen == []
+
+
+def test_failed_run_stays_logged_and_no_transaction_is_open_during_the_call(db, monkeypatch):
+    """Committed, like production: the caller's `with connect()` rolls back on the error, the log row must survive."""
+    db.rollback()
+    event = f"evt-{uuid.uuid4()}"
+    states = []
+    with psycopg.connect(DB_URL, autocommit=True) as admin:
+        with admin.transaction():
+            admin.execute("set local role warden_owner")
+            had = admin.execute("select count(*) from warden.agents").fetchone()[0]
+            if not had:
+                sync(admin, SKILLS)
+        try:
+            with pytest.raises(ValidationError), psycopg.connect(DB_URL) as conn:
+                def fake(**kw):
+                    states.append(conn.info.transaction_status.name)
+                    return REAL_COMPLETION(model=kw["model"], messages=kw["messages"], mock_response="not json")
+                monkeypatch.setattr(litellm, "completion", fake)
+                conn.execute("grant warden_worker to current_user with set true, inherit false")
+                conn.execute("set role warden_worker")
+                conn.commit()
+                run_digest(conn, FixtureReader(FIXTURES), "demo-repo", MODEL, event)
+            with admin.transaction():
+                admin.execute("set local role warden_owner")
+                assert admin.execute("select status from warden.runs where trigger_event_id = %s", (event,)).fetchall() == [("failed",)]
+            assert states == ["IDLE"]
+        finally:
+            with admin.transaction():
+                admin.execute("set local role warden_owner")
+                admin.execute("delete from warden.runs where trigger_event_id = %s", (event,))
+                if not had:
+                    admin.execute("delete from warden.agents")
+            admin.execute("revoke warden_worker from current_user")

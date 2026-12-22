@@ -36,7 +36,7 @@ TOOLS_SPEC = [{"type": "function", "function": {"name": "lookup", "description":
     "AIza" + "SyA-abcdefghijklmnopqrstuvwxyz01234",
     "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop",
     PEM,
-    "postgresql://warden_worker:hunter2pass@db.example.com:5432/postgres",
+    "postgresql://warden_worker:" + "hunter2pass@db.example.com:5432/postgres",
 ])
 def test_known_secret_shapes_are_redacted(secret):
     out = redact(f"before {secret} after")
@@ -175,3 +175,33 @@ def test_cap_hit_run_is_logged(db, monkeypatch):
     run_id = log_run(db, "agent_github_digest", "evt-cap-1", result)
     row = db.execute("select status, cap_hit, error from warden.runs where run_id = %s", (run_id,)).fetchone()
     assert row == ("cap_hit", True, "cap_hit:cost")
+
+
+P = "Zq7" + "hunter2Zq7"
+
+
+@pytest.mark.parametrize("text", [
+    "sb_secret_" + "AbCdEf0123456789" + P,
+    "sbp_" + "0123456789abcdef0123" + P,
+    "xoxb-" + "123456789012-abcdef" + P,
+    f"password={P}", f"password: {P}", f"Authorization: Basic {P}", f"redis://:{P}@h:6379",
+    json.dumps({"password": P}), json.dumps(json.dumps({"api_key": P})), json.dumps({"secret": f'a"b {P}'}),
+])
+def test_more_secret_shapes_are_redacted(text):
+    out = redact(f"before {text}")
+    assert P not in out and "[REDACTED]" in out and out.startswith("before ")
+
+
+def test_aws_key_and_nul_are_removed():
+    assert redact("id " + "AKIA" + "IOSFODNN7EXAMPLE" + " end") == "id [REDACTED] end"
+    assert redact({"a\x00": "b\x00c"}) == {"a": "bc"}
+
+
+def test_failed_event_can_be_logged_again_but_a_finished_one_cannot(db, monkeypatch):
+    log_failed_run(db, "a", "evt-retry", RuntimeError("one"))
+    log_failed_run(db, "a", "evt-retry", RuntimeError("two"))
+    monkeypatch.setattr(litellm, "completion", lambda **kw: REAL_COMPLETION(model=kw["model"], messages=kw["messages"], mock_response='{"answer": "ok"}'))
+    result = run_agent(MODEL, [{"role": "user", "content": "go"}], {}, Out)
+    log_run(db, "a", "evt-retry", result)
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        log_run(db, "a", "evt-retry", result)

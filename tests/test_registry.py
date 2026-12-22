@@ -124,6 +124,8 @@ def db():
         if os.environ.get("CI"):
             pytest.fail(f"database not reachable in CI: {e}")
         pytest.skip(f"database not reachable: {e}")
+    conn.execute("create role agent_demo_agent nologin")  # rolled back with the transaction
+    conn.execute("grant agent_demo_agent to warden_worker with inherit false, set true")
     conn.execute("set local role warden_owner")  # the deploy path: only the owner writes warden.agents
     conn.execute("delete from warden.agents")  # rolled back with the transaction
     yield conn
@@ -199,3 +201,36 @@ def test_cli_validate_fails_a_folder_without_cases(tmp_path, capsys):
     assert main(["registry", "validate", "--skills-dir", str(tmp_path)]) == 1
     assert "golden" in capsys.readouterr().out
 
+
+def test_retired_agent_stays_retired_until_reactivated(db, tmp_path):
+    make_skill(tmp_path)
+    sync(db, tmp_path)
+    db.execute("update warden.agents set status = 'retired'")  # someone switched it off
+    make_skill(tmp_path, version=2)
+    assert sync(db, tmp_path).still_retired == ["demo-agent"]
+    assert db.execute("select version, status from warden.agents").fetchone() == (2, "retired")
+    assert check_integrity(db, tmp_path) == []
+    sync(db, tmp_path, reactivate=["demo-agent"])
+    assert db.execute("select status from warden.agents").fetchone() == ("active",)
+
+
+def test_agent_without_a_usable_database_role_fails_integrity(db, tmp_path):
+    make_skill(tmp_path, name="no-role")
+    sync(db, tmp_path)
+    assert any("agent_no_role does not exist" in p for p in check_integrity(db, tmp_path))
+    db.execute("reset role")
+    db.execute("create role agent_no_role nologin")
+    assert any("may not SET ROLE agent_no_role" in p for p in check_integrity(db, tmp_path))
+
+
+def test_cli_sync_writes_nothing_when_integrity_fails(tmp_path, monkeypatch, capsys, db):
+    monkeypatch.setenv("WARDEN_REGISTRY_DATABASE_URL", DB_URL)
+    db.rollback()  # release the fixture's locks: the command uses its own connection
+    make_skill(tmp_path, name="no-role", cases=False)
+    before = db.execute("select count(*) from pg_roles where rolname = 'agent_no_role'").fetchone()
+    assert before == (0,)
+    assert main(["registry", "sync", "--skills-dir", str(tmp_path)]) == 1
+    assert "nothing written" in capsys.readouterr().out
+    db.rollback()
+    db.execute("set local role warden_owner")
+    assert db.execute("select count(*) from warden.agents where name = 'no-role'").fetchone() == (0,)
