@@ -67,3 +67,30 @@ Both run over the whole Week 0-1 tree, read-only, by the assistant that wrote th
 | H | Duplicate fixture and constants in two Python test files; dead `bench` mode in the spike worker | both | Fixed: `tests/conftest.py`; `bench` mode deleted |
 
 Not checked in this pass: hosted dashboard settings, the `docs/` text, and any concurrency test with two real sessions.
+
+# Week 2 code review (2026-12-22)
+
+Run under rule 13 over all Week 2 code (`d1691bb^..69da132`): `ponytail:ponytail-audit`, `ponytail:ponytail-review`, `/security-review`, `/code-review` (high). The assistant wrote the code and ran the reviews in one session, without separate reviewer agents, so this is not an independent audit. Findings marked "run" were reproduced on the local database with a mock model; "read" means found by reading only. Nothing is fixed yet.
+
+| # | Level | Finding | Evidence | Status |
+|---|---|---|---|---|
+| W2-1 | Must | A digest item with a due date crashes the run (`date` is not JSON serializable) and nothing is logged (`runtime.py` Final event, `runlog.py`) | run: `TypeError` | Open |
+| W2-2 | Must | A proposal that omits owner, due date or status still sends `null`, `null`, `open`, so approving it erases the real values. Brings back Week 1 finding A (`github_digest.py`) | run: `in_progress / asha / 2027-01-15` became `open / null / null` | Open |
+| W2-3 | Must | The claims check covers only status `done`. Invented `cancelled` or `blocked`, and `open` on a closed issue, are staged (`verify`) | run: all 3 staged | Open |
+| W2-4 | Must | Caps do not limit `github-digest`: they are checked only before a call and it makes one call. No timeout is passed (LiteLLM default 6000 s). A model LiteLLM has no price for counts as $0 | run: a $99, 1.2 s call passed caps of $0.50 and 1 s | Open |
+| W2-5 | Must | Redaction misses secrets: `sb_secret_`, `sbp_`, AWS and Slack keys, `password=...`, a secret-named key inside a JSON string (how tool arguments and the prompt data are logged), and URLs with a password but no user (`redact.py`). Security review: medium, the only finding | run: all leaked | Open |
+| W2-6 | Must | The failed-run log is lost with a normal caller: `run_digest` logs and re-raises on the same transaction, which then rolls back. Errors while staging or logging are never logged (`github_digest.py`) | run: 0 rows after `with psycopg.connect()` | Open |
+| W2-7 | Must | `warden approve` shows nothing about what is being approved, and there is no command to list, show or reject proposals (`cli.py`). `docs/02` requires a diff preview | read | Open |
+| W2-8 | Should | Outbox retries have no delay, so a short outage uses all 5 tries. The row is then `failed` for good: no alert and no way to requeue (`gate.py`) | run: `failed` after 0.04 s | Open |
+| W2-9 | Should | Outbox rows are not sent in order. After one failed send, an older update can overwrite a newer one outside (`gate.py`; the table has no created time) | run: external title ended as the old one | Open |
+| W2-10 | Should | A repeated event pays for the model call, then fails on the unique key. A failed event can never be retried (`github_digest.py`) | run: 2 paid calls, `UniqueViolation` | Open |
+| W2-11 | Should | The run uses caps and instructions from the file on disk and checks only `status` in the registry. Changed instructions do not change the stored hash | run: ran with a $500 cap, registry said $0.50 | Open |
+| W2-12 | Should | `check_integrity` is called only by tests, and CI does not run `warden registry validate` | read (grep) | Open |
+| W2-13 | Should | The database transaction stays open during the model call | read | Open |
+| W2-14 | Should | Every relay poll re-sends the wake-up for every run decided in the last 8 days (`worker.py`) | read | Open |
+| W2-15 | Should | A run with zero proposals is never "decided", so a gate for it would wait 7 days. Start a gate only when something was staged (P12) | run: 0 rows in `decided_runs()` | Open |
+| W2-16 | Should | Redaction is slow (5.3 s per 100 KB) and redacts the whole message history again for every model call | run | Open |
+| W2-17 | Nice | The same database test fixture is copied into 4 test files | read | Open |
+| W2-18 | Nice | Stale text: `docs/02` says the applier can only execute `apply_proposal`; the `runs.agent_name` comment promises a foreign key that was never added; `GATES.md` still says "(planned)" for W2.1 to W2.3 | read | Open |
+
+Already tracked and not repeated: no `warden worker` command (P12), nothing calls `purge_old_logs()`, GitHub idempotency (P8), migrations not on hosted (P11). Not checked: hosted Supabase, live model providers, the spaCy and Presidio packages themselves, two real sessions racing each other.
