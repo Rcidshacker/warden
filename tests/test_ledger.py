@@ -121,10 +121,10 @@ def test_a_baseline_timed_after_the_first_recorded_run_never_counts(db):
     seed_baselines(db, [10, 20, 30, 60, 90])
     assert record(db, seed_run(db, "applied"), TASK, 5, 3) == 0
     later = seed_run(db, "applied")
-    db.execute("set local role warden_owner")
+    db.execute("set local role warden_owner")  # timed after the first run started, but before it was recorded
     db.execute("insert into warden.task_baselines (task_type, minutes, timed_by, at)"
-               " select %s, 900, 'test', now() + interval '1 hour' from generate_series(1, 5)", (TASK,))
-    db.execute("update warden.runs set started_at = now() + interval '2 hours' where run_id = %s", (later,))
+               " select %s, 900, 'test', now() - interval '1 hour' from generate_series(1, 5)", (TASK,))
+    db.execute("update warden.runs set started_at = now() where run_id = %s", (later,))
     db.execute("set local role warden_approver")
     assert record(db, later, TASK, 5, 3) == 0
     assert db.execute("select distinct baseline_n, baseline_high from warden.ledger").fetchall() == [(5, 60)]

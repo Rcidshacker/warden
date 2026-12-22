@@ -11,6 +11,7 @@ import os
 import uuid
 from pathlib import Path
 
+import httpx
 import litellm
 import psycopg
 import pytest
@@ -20,6 +21,7 @@ from psycopg.types.json import Jsonb
 from warden.agents.github_digest import FixtureReader, run_digest
 from warden.cli import main
 from warden.gate import apply, approve, dispatch_outbox, requeue
+from warden.github import GitHubSender
 from warden.registry import sync
 
 REAL_COMPLETION = litellm.completion  # captured before any monkeypatch replaces it
@@ -113,11 +115,11 @@ def make_due(db):
     as_role(db, "warden_applier")
 
 
-def applied(db, ref, title):
+def applied(db, ref, title, **more):
     """An approved and applied proposal, so its outbox row is waiting."""
     as_role(db, "warden_owner")
     pid = db.execute("insert into staging.proposals (run_id, agent_role, payload) values (gen_random_uuid(), 'agent_github_digest', %s) returning proposal_id",
-                     (Jsonb({"external_ref": ref, "title": title}),)).fetchone()[0]
+                     (Jsonb({"external_ref": ref, "title": title, **more}),)).fetchone()[0]
     as_role(db, "warden_approver")
     approve(db, pid)
     as_role(db, "warden_applier")
@@ -141,6 +143,26 @@ def test_older_update_is_never_sent_after_a_newer_one(db):
     make_due(db)
     dispatch_outbox(db, send)
     assert titles == ["OTHER", "OLD", "NEW"]
+
+
+def test_a_second_digest_may_replace_the_title_warden_wrote_before(db, caplog):
+    issue = {"title": "old", "state": "open", "assignees": []}
+
+    def github(request):
+        if request.method == "PATCH":
+            issue.update(json.loads(request.content))
+        return httpx.Response(200, json=issue)
+
+    sender = GitHubSender(lambda: "t", {"o": "org/o"}, httpx.Client(transport=httpx.MockTransport(github)))
+    seen = {"title": "old", "state": "open", "assignee": None}
+    for title in ("A", "B"):  # both staged before either was sent
+        applied(db, "o#1", title, seen=seen)
+    dispatch_outbox(db, sender)
+    assert issue["title"] == "B"
+    issue["title"] = "a person's title"
+    applied(db, "o#1", "C", seen=seen)
+    dispatch_outbox(db, sender)
+    assert issue["title"] == "a person's title" and "changed outside Warden" in caplog.text
 
 
 @pytest.mark.parametrize("response", [{"at": datetime.datetime(2026, 1, 1)}, {"x": float("nan")}, {"x": "\ud800"}, {("a", 1): 1}])

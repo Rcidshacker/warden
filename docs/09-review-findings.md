@@ -150,3 +150,18 @@ Found while integrating, before the review: Fly secrets are visible to a whole a
 Not checked: live GitHub, a live model, Fly, hosted Supabase with the Week 4 migration, real logins for the two new processes.
 
 Gates after the fixes: ruff clean, registry valid, pgTAP 181 of 181, pytest 368 passed and 1 skipped (`no live baseline`), run in three parts on a fresh `db reset`; `test_pooler_wall.py` was not run because it needs hosted logins.
+
+# Final review (2026-12-22)
+
+A third reviewer agent that had written none of the code reviewed the Week 4 fixes (`a1e8b2a`) and compared the project with docs/00, docs/05 and GATES.md.
+
+| # | Level | Finding | Evidence | Status |
+|---|---|---|---|---|
+| F-1 | Must | Introduced by the W4-4 fix: with two proposals for one issue, Warden's own first title counted as a person's edit, so the second was dropped, and nobody was told about a `stale` field | repro (mock API) | Fixed: the last title Warden sent is accepted, and `stale` is logged as a warning |
+| F-2 | Must | W4-9 was only partly fixed: baselines timed after the first agent run, but before it was recorded, still counted | repro | Fixed in a new migration, `20261222173000_ledger_baseline_cutoff.sql` |
+| F-3 | Must | A digest stopped by its cost or time cap produced nothing and told nobody | repro in part | Fixed: a notification |
+| F-4 | Must | docs/05 W3.1 said a broken prompt fails the gate, which needs a live recording that does not exist yet | run | Wording fixed |
+| F-5 | Must | docs/00 and docs/01 described a checkpoint per call, an event queue, a rollback and holdouts that are not built | read | Wording fixed (D49) |
+| F-6 | Minor | `warden approve` showed `seen` as a change; the advice in `warden list` was wrong after 7 days; stale GATES.md row; `WORKFLOW_VERSION` not raised | repro or read | Fixed; the version stays 1 because nothing is deployed |
+
+Gates after these fixes: ruff clean, registry valid, pgTAP 181 of 181, pytest 370 passed and 1 skipped (`no live baseline`), in three parts on a fresh `db reset`. These last fixes had no further independent review.

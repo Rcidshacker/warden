@@ -20,7 +20,7 @@ A build step is done only when its gate passes. Commands assume the repo root (`
 | W1.2 to W1.3 | `supabase test db` | S1 to S8, S10, S11 green (S9 later) |
 | W1.4 | `uv run pytest tests/test_dbos_resume.py` | step 1 not re-run after `kill -9`, step 2 runs once, direct and pooled |
 | W1.5 | `uv run pytest tests/test_event_dedupe.py` | same event twice gives one run |
-| W1.6 | pgTAP suite through the pooled connection string (planned) | green, no role leakage |
+| W1.6 | `uv run pytest tests/test_pooler_wall.py` with the four hosted login URLs set | green, no role leakage |
 | W1.7 | open a PR with a failing test | required checks block the merge |
 | W2.1 | `uv run pytest tests/test_providers_golden.py` | identical event schema across Claude, Gemini, Ollama |
 | W2.2 | `uv run pytest tests/test_caps.py` | looping fixture halts, `cap_hit` true |

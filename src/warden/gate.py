@@ -65,8 +65,12 @@ def dispatch_outbox(conn: psycopg.Connection, send: Sender) -> int:
             if row is None:  # another dispatcher took it, it is not due yet, or an earlier row must go first
                 continue
             target, payload, attempts = row
+            previous = conn.execute(  # our own last title for this item: the sender must not take it for a person's edit
+                "select e.payload ->> 'title' from warden.outbox e join warden.outbox o on o.outbox_id = %s and e.seq < o.seq"
+                " and e.target = o.target and e.payload ->> 'external_ref' = o.payload ->> 'external_ref'"
+                " where e.status = 'sent' order by e.seq desc limit 1", (outbox_id,)).fetchone()
             try:
-                response = send(str(outbox_id), target, payload)
+                response = send(str(outbox_id), target, {**payload, "previous_title": previous[0]} if previous else payload)
             except Exception as exc:  # noqa: BLE001  any sender failure is retried, whatever its type
                 failed = attempts + 1 >= MAX_ATTEMPTS
                 _record(conn, outbox_id, "failed" if failed else "pending", {"error": f"{type(exc).__name__}: {exc}"},
@@ -75,6 +79,9 @@ def dispatch_outbox(conn: psycopg.Connection, send: Sender) -> int:
                     log.error("outbox row %s failed %s times; fix the cause, then run: warden requeue %s", outbox_id, MAX_ATTEMPTS, outbox_id)
                 continue
             _record(conn, outbox_id, "sent", response)
+            if isinstance(response, dict) and response.get("stale"):
+                log.warning("outbox row %s: %s changed outside Warden after the proposal was made, so it was left alone",
+                            outbox_id, response["stale"])
             sent += 1
     return sent
 

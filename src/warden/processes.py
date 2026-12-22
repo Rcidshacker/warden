@@ -32,7 +32,7 @@ EXECUTOR_ID = "warden-worker"
 # DBOS recovers only runs of its own application version, which would otherwise follow the source code, so a deploy would
 # strand waiting approvals. Raise this only when the steps of `daily_digest` or `gate` change, and first deal with the
 # runs still waiting under the old version.
-WORKFLOW_VERSION = "1"
+WORKFLOW_VERSION = "1"  # nothing is deployed yet, so no waiting run has an older shape
 POLL_S = 5.0
 RECONNECT_S = 10.0
 RETRY_WAITS_S = (60.0, 3600.0, 4 * 3600.0)  # between tries of a failed digest
@@ -51,16 +51,17 @@ _worker: _Worker | None = None
 
 
 @DBOS.step()
-def _digest_step(repo: str, event_id: str) -> tuple[str, int]:
+def _digest_step(repo: str, event_id: str) -> tuple[str, int, bool]:
     from warden.agents.github_digest import run_digest
 
     try:
         with psycopg.connect(_worker.url, autocommit=True) as conn:
             run_id, staged = run_digest(conn, _worker.readers[repo], repo, _worker.model, event_id,
                                         allow_unpriced=_worker.allow_unpriced)
+            (capped,) = conn.execute("select cap_hit from warden.runs where run_id = %s", (run_id,)).fetchone()
     except Exception as exc:  # noqa: BLE001  DBOS stores the exception as it is, and this one can carry the raw prompt and reply
         raise RuntimeError(describe_error(exc)) from None
-    return str(run_id), staged
+    return str(run_id), staged, capped
 
 
 @DBOS.step(retries_allowed=True, max_attempts=6, interval_seconds=30.0, backoff_rate=4.0)
@@ -83,7 +84,7 @@ def daily_digest(repo: str, day: str) -> str:
     event_id = digest_workflow_id(repo, date.fromisoformat(day))
     for wait_s in (*RETRY_WAITS_S, None):  # a failed event may run again (D36); every try can cost one model call
         try:
-            run_id, staged = _digest_step(repo, event_id)
+            run_id, staged, capped = _digest_step(repo, event_id)
             break
         except Exception:
             if wait_s is None:
@@ -91,7 +92,9 @@ def daily_digest(repo: str, day: str) -> str:
                              f"failed:{event_id}")
                 raise
             DBOS.sleep(wait_s)  # durable: a restart waits only for the rest
-    if start_gate(run_id, staged) is not None:
+    if capped:  # a finished run, so it is not tried again
+        _notify_step(f"The {repo} digest of {day} stopped at its cost or time cap. There is no digest for that day.", f"capped:{event_id}")
+    elif start_gate(run_id, staged) is not None:
         _notify_step(f"The {repo} digest has {staged} proposal(s) waiting for a decision.", f"run:{run_id}")
     return run_id
 

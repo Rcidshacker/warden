@@ -65,7 +65,9 @@ event (webhook / schedule / CLI)
   -> ledger entry on acceptance
 ```
 
-Rollback: internal changes are reverted by applying the reverse diff stored in `audit_log`. External effects are tiered by reversibility (below).
+As built (D45, D49): the trigger is the worker's daily loop, and one DBOS step covers a digest's reads, model call and staging, so a crash before the commit repeats the model call. The other lines are the design for later agents.
+
+Rollback (not built, D49): internal changes would be reverted by applying the reverse diff stored in `audit_log`. External effects are tiered by reversibility (below).
 
 ## Tiers
 
@@ -99,7 +101,7 @@ Tier is assigned in the registry, never by the model.
 
 ## Value ledger
 
-Credit only tasks a human accepted, for task types with a pre-registered baseline (median of at least 5 timed human runs measured before automation). Net out review and rework minutes, including failed runs. Report net hours as a range. Quarterly, send about 20% of eligible tasks to humans as a holdout and recalibrate. Self-reported time saved is not used. Details and the reason: research report Q9.
+Credit only tasks a human accepted, for task types with a pre-registered baseline (median of at least 5 timed human runs measured before automation). Net out review and rework minutes, including failed runs. Report net hours as a range. Quarterly, send about 20% of eligible tasks to humans as a holdout and recalibrate (not built, L6). Self-reported time saved is not used. Details and the reason: research report Q9.
 
 ## Observability
 

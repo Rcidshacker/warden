@@ -183,8 +183,8 @@ class GitHubSender:
         seen, change, stale = payload.get("seen") or {}, {}, []
 
         def differs(field: str, now) -> None:
-            """Write this field, unless its value on GitHub is no longer the one the digest read."""
-            if field in seen and seen[field] != now:
+            """Write this field, unless its value on GitHub is no longer the one the digest read (or that Warden wrote)."""
+            if field in seen and now not in (seen[field], payload.get("previous_title") if field == "title" else seen[field]):
                 stale.append(field)
             else:
                 change[field] = None

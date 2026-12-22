@@ -18,9 +18,9 @@ Ruchit Das, Thane, India. Fresher (B.Tech Computer Engineering, AIML, May 2026).
 
 | Posting requirement | Where Warden meets it | Doc |
 |---|---|---|
-| Event-triggered queue, durable state | DBOS workflows and queues on Postgres, checkpoint per LLM or tool call | 01 |
+| Event-triggered queue, durable state | DBOS workflows on Postgres: a killed run finishes once, and approvals wait across restarts. One checkpoint per digest, not per call, and a daily poll instead of an event queue (D45, D49) | 01 |
 | Headless model-agnostic runtime | Thin loop plus LiteLLM SDK over Claude, Gemini, Ollama | 01 |
-| Human review gate, atomic rollback | Staging table, consent row, one-transaction apply, outbox | 01, 02 |
+| Human review gate, atomic rollback | Staging table, consent row, one-transaction apply, outbox. Rollback command not built (D49): `audit_log` keeps before and after | 01, 02 |
 | Complete run logging in the warehouse | `runs`, `steps`, `llm_calls`, `tool_calls` tables (Postgres is the warehouse here) | 01 |
 | Evaluation layer plus CI gate | Golden suites, safety cases, calibrated judge, GitHub Actions gate | 03 |
 | Agent portfolio plus a meta layer | Four agents as skill folders, meta agent that watches the platform | 04 |
@@ -28,7 +28,7 @@ Ruchit Das, Thane, India. Fresher (B.Tech Computer Engineering, AIML, May 2026).
 | Contact design, interruption budget | Per-person token bucket, 3x/day digest, quiet hours | 01 |
 | Platform tooling: compiler, validator, inventory | Skill folders compiled into registry rows by a validator | 04 |
 | Operating measures from production data | Run-log queries, computed per-agent and per-team grades (later) | 01 |
-| The platform's own return | Value ledger with sampled baselines and holdouts | 01 |
+| The platform's own return | Value ledger with timed baselines. Holdouts not built (L6) | 01 |
 | MCP authoring | Read-only Warden MCP server with pinned tool manifests | 01 |
 | Python on GCP, warehouse, IaC | Python yes. **GCP: deliberately not used.** Postgres replaces the warehouse. OpenTofu for IaC | 01, 06 |
 

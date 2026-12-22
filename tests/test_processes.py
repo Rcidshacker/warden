@@ -276,3 +276,12 @@ def test_a_failing_digest_is_retried_then_reported_and_dbos_stores_no_secret(wor
     for (error,) in stored:
         raw = error.encode() + base64.b64decode(error)
         assert b"model down" in raw and b"plantedkey" not in raw
+
+
+def test_a_digest_stopped_by_a_cap_is_reported(worker):
+    process, out = worker.start("cap")
+    worker.wait_for("notify", process, out)
+    events = worker.side.read_text(encoding="utf-8").split("\n")
+    assert events.count("model") == 1
+    assert next(e for e in events if e.startswith("notify")).startswith("notify action_needed capped:digest:")
+    assert worker.owned("select status from warden.runs where trigger_event_id like %s") == [("cap_hit",)]

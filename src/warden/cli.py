@@ -104,7 +104,7 @@ def _list(conn: psycopg.Connection) -> int:
     waiting = sum(row[4] == "pending" for row in rows)
     print(f"{waiting} pending")
     if waiting < len(rows):
-        print(f"{len(rows) - waiting} approved but not applied: is the apply service running? A consent lasts one hour; after that, approve again.")
+        print(f"{len(rows) - waiting} approved but not applied: is the apply service running? A consent lasts one hour; after that, approve again, or reject it if it is older than 7 days.")
     return 0
 
 
@@ -118,6 +118,9 @@ def _decide(conn: psycopg.Connection, step, proposal_id: UUID) -> int:
     print(f"proposal {proposal_id} ({status}) from {role}, {created_at:%Y-%m-%d %H:%M}")
     print("changes an existing work item:" if current else "creates a new work item:")
     for key, new in payload.items():
+        if key == "seen":  # what the agent read, not a change
+            print(f"  read from the source: {json.dumps(new)}")
+            continue
         old = (current or {}).get(key)
         change = json.dumps(new) if current is None else f"{json.dumps(old)} -> {json.dumps(new)}" if old != new else f"{json.dumps(new)} (same)"
         print(f"  {json.dumps(key)}: {change}")
