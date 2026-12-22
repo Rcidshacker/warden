@@ -1,0 +1,12 @@
+# Allowlist: everything is out unless a ! line lets it in. The last match wins, so the exclusions stay at the end.
+*
+!pyproject.toml
+!uv.lock
+!src
+!skills
+**/.env*
+**/*.pem
+**/*.key
+**/__pycache__
+skills/*/evals
+skills/*/fixtures

@@ -1,0 +1,26 @@
+# The apply service. Its own Fly app: only this app holds the writer key. Never deployed; see README.md.
+# No [http_service] or [[services]]: nothing listens and no public address is needed.
+app = "warden-apply"
+kill_timeout = 30
+
+[deploy]
+  strategy = "rolling"
+
+[processes]
+  apply = "warden apply-service"
+
+# A path, not a secret. It must equal the guest_path below.
+[env]
+  GITHUB_WRITE_APP_PRIVATE_KEY_PATH = "/secrets/github-write-app.pem"
+
+[[files]]
+  guest_path = "/secrets/github-write-app.pem"
+  secret_name = "GITHUB_WRITE_APP_PRIVATE_KEY_B64"
+
+[[restart]]
+  policy = "always"
+
+# 512mb is an estimate, not measured. No LiteLLM here, but the first logged error loads the spaCy model (redaction).
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

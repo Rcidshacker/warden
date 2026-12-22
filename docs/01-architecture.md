@@ -1,6 +1,6 @@
 # 01. Architecture
 
-Status: design. Nothing here is built or tested yet. SQL and code below are sketches to be verified against current docs before use (see `docs/07-risks-and-unverified.md`).
+Status: the design the code was built from. What exists and what is tested is in the status column of `docs/05-build-plan.md`; where the two differ, the code and `docs/06-decisions.md` win.
 
 ## Principles
 
@@ -107,7 +107,7 @@ Own tables, OTel GenAI attribute names (the spec is still in Development, so ado
 
 ## Deploy
 
-- Worker, apply service and approver surface as Fly.io Machines (separate process groups, separate secrets).
+- Worker and apply service as two separate Fly.io apps (D42): Fly secrets are visible to every Machine of an app, so process groups of one app cannot keep the writer key from the worker. The approver surface is the CLI on the approver's own computer. Files and commands: `infra/fly/`. Not deployed yet.
 - Supabase project via OpenTofu `supabase` provider (Beta) for project settings, added last. SQL objects live in `supabase/migrations/` (D27) applied by Supabase CLI in CI.
 - Secrets: Fly secrets for process env. Supabase Vault for DB-side secrets. The GitHub writer key exists only in the apply service environment.
 

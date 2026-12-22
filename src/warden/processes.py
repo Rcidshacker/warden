@@ -1,0 +1,240 @@
+"""The two long-running processes (docs/01): the agent worker (P12) and the apply service (P9).
+
+Each is one function doing a single pass (`worker_pass`, `apply_pass`) and a loop around it. LiteLLM, the agents and
+the GitHub clients are imported inside functions: the apply service must never load LiteLLM, and the worker must never
+load the GitHub sender.
+"""
+import logging
+import os
+import signal
+import threading
+import time
+from collections.abc import Callable, Mapping
+from contextlib import contextmanager
+from datetime import UTC, date, datetime
+from typing import NamedTuple
+
+import psycopg
+from dbos import DBOS, DBOSConfig, SetWorkflowID
+
+from warden import egress
+from warden.gate import apply, dispatch_outbox
+from warden.redact import describe_error
+from warden.tools import check_env
+from warden.worker import relay_once, start_gate
+
+log = logging.getLogger(__name__)
+
+AGENT = "github-digest"
+DBOS_SCHEMA = "warden_dbos"  # the only schema the worker login may create tables in
+# shortcut: one fixed id means exactly one worker process may run; give each its own stable id before running two.
+EXECUTOR_ID = "warden-worker"
+# DBOS recovers only runs of its own application version, which would otherwise follow the source code, so a deploy would
+# strand waiting approvals. Raise this only when the steps of `daily_digest` or `gate` change, and first deal with the
+# runs still waiting under the old version.
+WORKFLOW_VERSION = "1"
+POLL_S = 5.0
+RECONNECT_S = 10.0
+APPLY_RETRY_S = 300.0  # a proposal that failed to apply is left alone this long
+
+
+class _Worker(NamedTuple):
+    url: str
+    model: str
+    readers: dict  # repo name -> reader
+    allow_unpriced: bool
+
+
+# Set once by run_worker before DBOS.launch(), because recovered workflows start during the launch.
+_worker: _Worker | None = None
+
+
+@DBOS.step(retries_allowed=True, max_attempts=3, interval_seconds=30.0, backoff_rate=4.0)
+def _digest_step(repo: str, event_id: str) -> tuple[str, int]:
+    from warden.agents.github_digest import run_digest
+
+    with psycopg.connect(_worker.url, autocommit=True) as conn:
+        run_id, staged = run_digest(conn, _worker.readers[repo], repo, _worker.model, event_id,
+                                    allow_unpriced=_worker.allow_unpriced)
+    return str(run_id), staged
+
+
+@DBOS.step(retries_allowed=True, max_attempts=3, interval_seconds=30.0, backoff_rate=4.0)
+def _notify_step(repo: str, run_id: str, staged: int) -> None:
+    from warden.notify import notify_everyone
+
+    title = f"The {repo} digest has {staged} proposal(s) waiting for a decision."
+    with psycopg.connect(_worker.url, autocommit=True) as conn:
+        decisions = notify_everyone(conn, AGENT, "action_needed", title, f"run:{run_id}")
+    for decision in decisions:
+        if decision.pushed:
+            log.info("push: notification %s for run %s", decision.notification_id, run_id)
+
+
+def digest_workflow_id(repo: str, day: date) -> str:
+    return f"digest:{repo}:{day.isoformat()}"
+
+
+@DBOS.workflow()
+def daily_digest(repo: str, day: str) -> str:
+    run_id, staged = _digest_step(repo, digest_workflow_id(repo, date.fromisoformat(day)))
+    if start_gate(run_id, staged) is not None:
+        _notify_step(repo, run_id, staged)
+    return run_id
+
+
+def start_digest(repo: str, day: date) -> None:
+    """Ask for this repo's digest. The workflow id allows one per repo per day, however often this is called."""
+    with SetWorkflowID(digest_workflow_id(repo, day)):
+        DBOS.start_workflow(daily_digest, repo, day.isoformat())
+
+
+@contextmanager
+def _isolated(conn: psycopg.Connection, what: str):
+    """One item of a pass, in its own transaction: its failure is logged and the others still run."""
+    try:
+        with conn.transaction():
+            yield
+    except Exception as exc:
+        if conn.closed:  # not this item's fault: the loop reconnects
+            raise psycopg.OperationalError("database connection lost") from exc
+        log.error("%s failed: %s", what, describe_error(exc))
+
+
+def worker_pass(conn: psycopg.Connection, repos, state: dict) -> None:
+    """One round of the worker's main loop. `state` carries the day of the last log purge between rounds."""
+    from warden.notify import take_digest
+
+    today = datetime.now(UTC).date()
+    for repo in repos:
+        with _isolated(conn, f"digest of {repo}"):
+            start_digest(repo, today)
+    with _isolated(conn, "approval relay"):
+        relay_once(conn)
+    for (person_id,) in conn.execute("select person_id from warden.people").fetchall():
+        with _isolated(conn, f"digest for person {person_id}"):
+            if lines := take_digest(conn, person_id):
+                log.info("digest: %s item(s) for person %s", len(lines), person_id)
+    if state.get("purged") != today:
+        with _isolated(conn, "log purge"):
+            conn.execute("select warden.purge_old_logs()")
+            state["purged"] = today
+
+
+def apply_pass(conn: psycopg.Connection, sender: Callable, retry_at: dict) -> None:
+    """Apply every approved proposal, then send what is due. `retry_at` keeps failed proposals out of a tight loop."""
+    now = time.monotonic()
+    for (proposal_id,) in conn.execute("select proposal_id from warden.approved_proposals()").fetchall():
+        if retry_at.get(proposal_id, 0) > now:
+            continue
+        with _isolated(conn, f"apply of proposal {proposal_id}"):
+            retry_at[proposal_id] = now + APPLY_RETRY_S
+            apply(conn, proposal_id)
+            del retry_at[proposal_id]
+    dispatch_outbox(conn, sender)
+
+
+def _serve(url: str, one_pass: Callable[[psycopg.Connection], None], stop: threading.Event) -> None:
+    conn = None
+    try:
+        while not stop.is_set():
+            try:
+                if conn is None:
+                    conn = psycopg.connect(url, autocommit=True, connect_timeout=10)
+                one_pass(conn)
+                stop.wait(POLL_S)
+            except psycopg.OperationalError as exc:
+                log.error("database connection problem, reconnecting in %s s: %s", RECONNECT_S, describe_error(exc))
+                if conn is not None:
+                    conn.close()
+                conn = None
+                stop.wait(RECONNECT_S)
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def _stop_on_signals() -> threading.Event:
+    stop = threading.Event()
+    for number in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(number, lambda *_: stop.set())
+    return stop
+
+
+def _refused(role: str, environ: Mapping[str, str], required: tuple[str, ...]) -> bool:
+    """Print what is wrong with the environment, by variable name only."""
+    found = check_env.problems(role, environ)
+    found += [f"{name}: required but not set" for name in required if not environ.get(name, "").strip()]
+    for problem in found:
+        print(f"FAIL {problem}")
+    return bool(found)
+
+
+def run_worker(environ: Mapping[str, str] = os.environ) -> int:
+    global _worker
+    if _refused("worker", environ, ("WARDEN_REPOS", "WARDEN_MODEL", "GITHUB_READ_APP_ID", "GITHUB_READ_APP_PRIVATE_KEY_PATH")):
+        return 1
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    from warden.github import GitHubReader, app_token, parse_repos
+
+    try:
+        repos = parse_repos(environ["WARDEN_REPOS"])
+    except ValueError as exc:
+        print(f"FAIL WARDEN_REPOS: {exc}")
+        return 1
+    url = environ["WARDEN_WORKER_DATABASE_URL"]
+    readers = {name: GitHubReader(app_token(environ["GITHUB_READ_APP_ID"], environ["GITHUB_READ_APP_PRIVATE_KEY_PATH"], full),
+                                  {name: full}) for name, full in repos.items()}
+
+    # This order matters: see the docstring of warden.egress.
+    os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "true")
+    import litellm
+
+    _ = litellm.encoding
+    egress.install(egress.default_hosts(environ))
+
+    stop = _stop_on_signals()
+    try:
+        _worker = _Worker(url, environ["WARDEN_MODEL"].strip(), readers, environ.get("WARDEN_ALLOW_UNPRICED") == "1")
+        config: DBOSConfig = {"name": "warden-worker", "system_database_url": url, "dbos_system_schema": DBOS_SCHEMA,
+                              "executor_id": EXECUTOR_ID, "application_version": WORKFLOW_VERSION}
+        DBOS(config=config)
+        DBOS.launch()  # recovers this executor's pending runs of this workflow version
+        state: dict = {}
+        _serve(url, lambda conn: worker_pass(conn, repos, state), stop)
+        DBOS.destroy()
+        logging.shutdown()
+        os._exit(0)  # a waiting gate keeps its DBOS thread, which a normal exit would join for days; it resumes next start
+    except BaseException:
+        # With only the main thread dead, DBOS's threads keep the process alive: it takes recovered runs and never runs them.
+        log.critical("the worker failed and is exiting", exc_info=True)
+        logging.shutdown()
+        os._exit(1)
+
+
+def run_apply_service(environ: Mapping[str, str] = os.environ) -> int:
+    if _refused("applier", environ, ("WARDEN_REPOS", "GITHUB_WRITE_APP_ID", "GITHUB_WRITE_APP_PRIVATE_KEY_PATH")):
+        return 1
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    from warden.github import GitHubSender, app_token, parse_repos
+
+    try:
+        repos = parse_repos(environ["WARDEN_REPOS"])
+    except ValueError as exc:
+        print(f"FAIL WARDEN_REPOS: {exc}")
+        return 1
+    url = environ["WARDEN_APPLIER_DATABASE_URL"]
+    # A token covers one repository, so there is one sender per repo, picked by the name in external_ref.
+    senders = {name: GitHubSender(app_token(environ["GITHUB_WRITE_APP_ID"], environ["GITHUB_WRITE_APP_PRIVATE_KEY_PATH"],
+                                            full, write=True), {name: full}) for name, full in repos.items()}
+
+    def sender(key: str, target: str, payload: dict) -> dict:
+        name = str(payload.get("external_ref", "")).split("#")[0]
+        return senders.get(name, next(iter(senders.values())))(key, target, payload)  # an unknown name is refused there
+
+    database_hosts = egress.default_hosts({"WARDEN_WORKER_DATABASE_URL": url}) - set(egress.API_HOSTS)
+    egress.install(database_hosts | {"api.github.com"})
+
+    retry_at: dict = {}
+    _serve(url, lambda conn: apply_pass(conn, sender, retry_at), _stop_on_signals())
+    return 0

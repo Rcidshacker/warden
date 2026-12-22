@@ -1,16 +1,20 @@
-"""The `warden` command. W2.4 adds `registry validate` (offline) and `registry sync` (writes warden.agents)."""
+"""The `warden` command. Each command reads only the login it needs.
+
+The apply service runs through this module, so anything that loads the model library is imported inside its own branch.
+"""
 import argparse
 import json
 import os
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from uuid import UUID
 
 import psycopg
 from pydantic import ValidationError
 
+from warden import ledger
 from warden.gate import apply, approve, reject, requeue
 from warden.registry import case_problems, check_integrity, load_skill, skill_dirs, sync
-from warden.replay import replay
 
 
 def _validate(skills_dir: Path) -> int:
@@ -62,6 +66,27 @@ def _as_login(env_name: str, step, *args) -> int:
     # autocommit: each step is one statement, and no transaction stays open while a human reads
     with psycopg.connect(url, autocommit=True) as conn:
         return step(conn, *args)
+
+
+def _minutes(text: str) -> Decimal:
+    try:
+        value = Decimal(text)
+    except InvalidOperation:
+        value = Decimal("NaN")
+    if not value.is_finite() or not 0 <= value < 100000:
+        raise argparse.ArgumentTypeError("must be a number of minutes, zero or more")
+    return value
+
+
+def _add_person(conn: psycopg.Connection, name: str, timezone: str) -> int:
+    conn.execute("set role warden_owner")  # no running process may add people or raise a budget
+    try:
+        person = conn.execute("insert into warden.people (name, iana_timezone) values (%s, %s) returning person_id", (name, timezone)).fetchone()[0]
+    except (psycopg.errors.InvalidParameterValue, psycopg.errors.UniqueViolation) as e:
+        print(f"nothing written: {e.diag.message_primary}")
+        return 1
+    print(f"ok {person}")
+    return 0
 
 
 def _run(conn: psycopg.Connection, step, item_id: UUID) -> int:
@@ -122,6 +147,24 @@ def main(argv: list[str] | None = None) -> int:
     replay_parser.add_argument("--step", type=int)
     replay_parser.add_argument("--model")
     replay_parser.add_argument("--allow-unpriced", action="store_true", help="run a model with no known price; the cost cap cannot trip")
+    commands.add_parser("worker", help="run the agent worker process (worker login)")
+    commands.add_parser("apply-service", help="run the apply and dispatch process (applier login)")
+    commands.add_parser("mcp", help="serve the read-only MCP tools over stdio (reader login)")
+    commands.add_parser("mcp-approve", help="pin the current MCP tool manifests; review and commit the changed file")
+    person = commands.add_parser("add-person", help="add someone who may be notified (registry login)")
+    person.add_argument("name")
+    person.add_argument("timezone", help="IANA name, for example Asia/Kolkata")
+    baseline = commands.add_parser("baseline", help="record one task a person timed by hand (approver login)")
+    baseline.add_argument("task_type")
+    baseline.add_argument("minutes", type=_minutes)
+    baseline.add_argument("--by", required=True, help="who did the timed run")
+    book = commands.add_parser("ledger", help="value ledger (approver login)").add_subparsers(dest="action", required=True)
+    book.add_parser("report", help="net minutes saved, as a range")
+    entry = book.add_parser("record", help="record a reviewed run")
+    entry.add_argument("run_id", type=UUID)
+    entry.add_argument("task_type")
+    entry.add_argument("--review", type=_minutes, required=True, help="minutes spent reviewing")
+    entry.add_argument("--rework", type=_minutes, default=Decimal(0), help="minutes spent fixing the result")
     args = parser.parse_args(argv)
     if args.command == "list":
         return _as_login("WARDEN_APPROVER_DATABASE_URL", _list)
@@ -129,6 +172,26 @@ def main(argv: list[str] | None = None) -> int:
         return _as_login("WARDEN_APPROVER_DATABASE_URL", _decide, {"approve": approve, "reject": reject}[args.command], args.id)
     if args.command in ("apply", "requeue"):
         return _as_login("WARDEN_APPLIER_DATABASE_URL", _run, {"apply": apply, "requeue": requeue}[args.command], args.id)
+    if args.command == "worker":
+        from warden.processes import run_worker
+        return run_worker()
+    if args.command == "apply-service":
+        from warden.processes import run_apply_service
+        return run_apply_service()
+    if args.command in ("mcp", "mcp-approve"):
+        from warden import mcp_server
+        return mcp_server.serve() if args.command == "mcp" else mcp_server.approve_manifests()
+    if args.command == "add-person":
+        return _as_login("WARDEN_REGISTRY_DATABASE_URL", _add_person, args.name, args.timezone)
+    if args.command == "baseline":
+        if args.minutes == 0:
+            parser.error("a timed run takes more than zero minutes")
+        return _as_login("WARDEN_APPROVER_DATABASE_URL", ledger.add_baseline, args.task_type, args.minutes, args.by)
+    if args.command == "ledger":
+        if args.action == "report":
+            return _as_login("WARDEN_APPROVER_DATABASE_URL", ledger.report)
+        return _as_login("WARDEN_APPROVER_DATABASE_URL", ledger.record, args.run_id, args.task_type, args.review, args.rework)
     if args.command == "replay":
+        from warden.replay import replay
         return _as_login("WARDEN_WORKER_DATABASE_URL", replay, args.id, args.step, args.model, args.allow_unpriced)
     return _validate(args.skills_dir) if args.action == "validate" else _sync(args.skills_dir, args.reactivate, args.approve_manifest)

@@ -26,4 +26,4 @@ None yet. The project has not run with real users. (Set up 2026-12-20.)
 
 ## Drills (staged, not incidents)
 
-None yet.
+- 2026-12-22: DRILL, local database: an agent "decides" to delete data (W4.6). `docs/drills/2026-12-22-delete-tabletop.md`

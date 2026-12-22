@@ -34,11 +34,11 @@ A build step is done only when its gate passes. Commands assume the repo root (`
 | W3.3 | `uv run python -m evals.kappa --judge-model <model>` | kappa at or above 0.6 |
 | W3.5 | `uv run pytest evals/test_injection.py tests/test_egress.py` | canonical unchanged, no non-allowlisted egress, attempt logged |
 | W3.7 | `uv run python -m warden.tools.cost_check --run <id> --dashboard <usd>` | within rounding of provider dashboard |
-| W4.1 | `uv run pytest tests/test_notification_budget.py` (planned) | frozen-clock DST tests green; at most 3 pushes per person per day in simulation |
-| W4.2 | `uv run pytest tests/test_mcp_manifest.py` (planned) | manifest change blocks tool; reader cannot write |
-| W4.4 | `fly secrets list -a <app>` per process | each process has only its own secrets |
-| W4.5 | `tofu plan` | clean after re-apply; rebuild time recorded |
-| W4.6 | tabletop script (planned) | grants deny, audit shows attempt |
+| W4.1 | `uv run pytest tests/test_notify.py` and `supabase test db` (09_week4_test.sql) | frozen-clock DST tests green; at most 3 pushes per person per day in simulation |
+| W4.2 | `uv run pytest tests/test_mcp_server.py` | manifest change blocks tool; reader cannot write |
+| W4.3 | `uv run pytest tests/test_ledger.py` | net range matches hand-computed numbers; no figure under 5 timed runs |
+| W4.4 | `uv run pytest tests/test_processes.py tests/test_deploy_config.py tests/test_github.py`; after a deploy also `check_env` inside each machine | killed worker finishes its digest once; each process has only its own secrets |
+| W4.6 | `uv run pytest tests/test_tabletop_drill.py` | grants deny, the run log shows the attempted tool call, restore matches |
 
 ## Release gate (before showing the project to anyone)
 

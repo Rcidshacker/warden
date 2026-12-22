@@ -1,0 +1,32 @@
+# The agent worker. Its own Fly app, because Fly secrets reach every Machine of an app. Never deployed; see README.md.
+# No [http_service] or [[services]]: nothing listens and no public address is needed.
+#
+# Exactly one Machine. The worker has one fixed DBOS executor id (src/warden/processes.py), so a second one would
+# recover and run the first one's pending workflows. No key here sets the count: deploy with --ha=false.
+app = "warden-worker"
+kill_timeout = 30
+
+# rolling replaces the one Machine in place. canary and bluegreen would run two workers for a while.
+[deploy]
+  strategy = "rolling"
+
+[processes]
+  worker = "warden worker"
+
+# A path, not a secret. It must equal the guest_path below.
+[env]
+  GITHUB_READ_APP_PRIVATE_KEY_PATH = "/secrets/github-read-app.pem"
+
+# The secret holds the key file in base64; Fly writes it decoded at boot.
+[[files]]
+  guest_path = "/secrets/github-read-app.pem"
+  secret_name = "GITHUB_READ_APP_PRIVATE_KEY_B64"
+
+# The worker exits hard when its loop dies and must come back. on-failure gives up after its retries.
+[[restart]]
+  policy = "always"
+
+# 1gb is an estimate (LiteLLM plus a spaCy model). Not measured.
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"
