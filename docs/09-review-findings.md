@@ -78,7 +78,7 @@ Run under rule 13 over all Week 2 code (`d1691bb^..69da132`): `ponytail:ponytail
 | W2-2 | Must | A proposal that omits owner, due date or status still sends `null`, `null`, `open`, so approving it erases the real values. Brings back Week 1 finding A (`github_digest.py`) | run: `in_progress / asha / 2027-01-15` became `open / null / null` | Open |
 | W2-3 | Must | The claims check covers only status `done`. Invented `cancelled` or `blocked`, and `open` on a closed issue, are staged (`verify`) | run: all 3 staged | Open |
 | W2-4 | Must | Caps do not limit `github-digest`: they are checked only before a call and it makes one call. No timeout is passed (LiteLLM default 6000 s). A model LiteLLM has no price for counts as $0 | run: a $99, 1.2 s call passed caps of $0.50 and 1 s | Open |
-| W2-5 | Must | Redaction misses secrets: `sb_secret_`, `sbp_`, AWS and Slack keys, `password=...`, a secret-named key inside a JSON string (how tool arguments and the prompt data are logged), and URLs with a password but no user (`redact.py`). Security review: medium, the only finding | run: all leaked | Open |
+| W2-5 | Must | Redaction misses secrets: `sb_secret_`, `sbp_`, AWS and Slack keys, `password=...`, a secret-named key inside a JSON string (how tool arguments and the prompt data are logged), and URLs with a password but no user (`redact.py`). Security review: medium, the only finding in the first pass | run: all leaked | Open |
 | W2-6 | Must | The failed-run log is lost with a normal caller: `run_digest` logs and re-raises on the same transaction, which then rolls back. Errors while staging or logging are never logged (`github_digest.py`) | run: 0 rows after `with psycopg.connect()` | Open |
 | W2-7 | Must | `warden approve` shows nothing about what is being approved, and there is no command to list, show or reject proposals (`cli.py`). `docs/02` requires a diff preview | read | Open |
 | W2-8 | Should | Outbox retries have no delay, so a short outage uses all 5 tries. The row is then `failed` for good: no alert and no way to requeue (`gate.py`) | run: `failed` after 0.04 s | Open |
@@ -92,5 +92,13 @@ Run under rule 13 over all Week 2 code (`d1691bb^..69da132`): `ponytail:ponytail
 | W2-16 | Should | Redaction is slow (5.3 s per 100 KB) and redacts the whole message history again for every model call | run | Open |
 | W2-17 | Nice | The same database test fixture is copied into 4 test files | read | Open |
 | W2-18 | Nice | Stale text: `docs/02` says the applier can only execute `apply_proposal`; the `runs.agent_name` comment promises a foreign key that was never added; `GATES.md` still says "(planned)" for W2.1 to W2.3 | read | Open |
+| W2-19 | Must | Second pass. If the API reply cannot be stored, an effect that already succeeded is sent again on every poll without limit, and later rows are never reached (`gate.py`) | run: 7 polls, 7 sends, still `pending` with 0 attempts | Open |
+| W2-20 | Should | Second pass. `registry sync` turns a manually retired agent back to `active` (`registry/core.py`) | run | Open |
+| W2-21 | Should | Second pass. One issue can yield several conflicting proposals, and an empty title is accepted (`verify`) | run: 3 staged for one issue | Open |
+| W2-22 | Should | Second pass. A valid JSON answer inside a Markdown code fence fails the whole run (`runtime.py`) | run with a mock reply; how often live models do this is not measured | Open |
+| W2-23 | Should | Second pass. A NUL character in the model output crashes logging, so the paid run leaves no log (`runlog.py`) | run: `UntranslatableCharacter` | Open |
+| W2-24 | Should | Second pass. An agent without its database role passes `check_integrity`, then fails after a paid model call | run | Open |
+| W2-25 | Should | Second pass. Sender error text is stored in `warden.outbox.response` without redaction, so a token in an error message would be kept (`gate.py`). Matters once the real sender (P8) exists | run with a mock sender | Open |
+| W2-26 | Should | Second pass, older than Week 2. The CI secrets scan does not match current Anthropic, OpenAI project, NVIDIA or Google key shapes (`ci.yml`) | run: none of 4 matched | Open |
 
 Already tracked and not repeated: no `warden worker` command (P12), nothing calls `purge_old_logs()`, GitHub idempotency (P8), migrations not on hosted (P11). Not checked: hosted Supabase, live model providers, the spaCy and Presidio packages themselves, two real sessions racing each other.
