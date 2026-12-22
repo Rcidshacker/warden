@@ -145,7 +145,10 @@ def _rollback(conn: psycopg.Connection, proposal_id: UUID) -> int:
         for key in ("external_ref", "title", "status", "owner", "due_date"):
             old, new = plan["from"][key], (plan["to"] or {}).get(key)
             print(f"  {json.dumps(key)}: {json.dumps(old)}" + ("" if old == new else f" -> {json.dumps(new)}"))
-        print(f"on GitHub: {plan['github_note'] or 'puts back ' + json.dumps(plan['github'])}")
+        if plan["github"]:
+            print(f"on GitHub: puts back {json.dumps(plan['github'])}")
+        if plan["github_note"]:
+            print(f"on GitHub: {plan['github_note']}")
         try:
             answer = input("roll back this change? [y/N] ")
         except EOFError:

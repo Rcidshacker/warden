@@ -48,7 +48,7 @@ def requeue(conn: psycopg.Connection, outbox_id: UUID) -> None:
 
 # Due, and no earlier row for the same work item is still unsent: an older update must never land after a newer one.
 _SENDABLE = """o.status = 'pending' and o.next_attempt_at <= now() and not exists (
-    select 1 from warden.outbox e where e.seq < o.seq and e.status <> 'sent' and e.target = o.target
+    select 1 from warden.outbox e where e.seq < o.seq and e.status in ('pending', 'failed') and e.target = o.target
        and e.payload ->> 'external_ref' = o.payload ->> 'external_ref')"""
 
 
@@ -64,25 +64,27 @@ def dispatch_outbox(conn: psycopg.Connection, send: Sender) -> int:
     for (outbox_id,) in conn.execute("select outbox_id from warden.outbox where status = 'pending' order by seq").fetchall():
         with conn.transaction():
             row = conn.execute(
-                f"select o.target, o.payload, o.attempts from warden.outbox o where o.outbox_id = %s and {_SENDABLE} for update of o skip locked",
+                f"select o.target, o.payload, o.attempts, o.response -> 'replaced' from warden.outbox o where o.outbox_id = %s and {_SENDABLE} for update of o skip locked",
                 (outbox_id,),
             ).fetchone()
             if row is None:  # another dispatcher took it, it is not due yet, or an earlier row must go first
                 continue
-            target, payload, attempts = row
+            target, payload, attempts, replaced = row
             previous = conn.execute(  # our own last title for this item: the sender must not take it for a person's edit
                 "select e.payload ->> 'title' from warden.outbox e join warden.outbox o on o.outbox_id = %s and e.seq < o.seq"
                 " and e.target = o.target and e.payload ->> 'external_ref' = o.payload ->> 'external_ref'"
-                " where e.status = 'sent' order by e.seq desc limit 1", (outbox_id,)).fetchone()
+                " where e.status = 'sent' and e.payload ? 'title' order by e.seq desc limit 1", (outbox_id,)).fetchone()
             try:
                 response = send(str(outbox_id), target, {**payload, "previous_title": previous[0]} if previous else payload)
             except Exception as exc:  # noqa: BLE001  any sender failure is retried, whatever its type
                 failed = attempts + 1 >= MAX_ATTEMPTS
-                _record(conn, outbox_id, "failed" if failed else "pending", {"error": f"{type(exc).__name__}: {exc}"},
+                _record(conn, outbox_id, "failed" if failed else "pending", {"error": f"{type(exc).__name__}: {exc}", "replaced": {**getattr(exc, "replaced", {}), **(replaced or {})}},
                         timedelta(minutes=5 ** attempts))
                 if failed:
                     log.error("outbox row %s failed %s times; fix the cause, then run: warden requeue %s", outbox_id, MAX_ATTEMPTS, outbox_id)
                 continue
+            if replaced and isinstance(response, dict):  # an earlier try may have written a part, so its values are the older ones
+                response = {**response, "replaced": {**response.get("replaced", {}), **replaced}}
             _record(conn, outbox_id, "sent", response)
             if isinstance(response, dict) and response.get("stale"):
                 log.warning("outbox row %s: %s changed outside Warden after the proposal was made, so it was left alone",

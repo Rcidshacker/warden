@@ -216,9 +216,11 @@ def test_restore_after_a_simulated_loss(db):
 
     # what the audit images can rebuild: the latest `after` per item
     rebuilt = dict(as_role(db, "warden_owner",
-        "select distinct on (after->>'external_ref') after->>'external_ref', jsonb_populate_record(null::work.work_items, after)::text"
-        " from warden.audit_log where action = 'apply' and after->>'external_ref' = any(%s)"
-        " order by after->>'external_ref', audit_id desc", ([twice, edited, imported],)))
+        # a rollback is a change too; its `after` is null when it removed the item
+        "select ref, jsonb_populate_record(null::work.work_items, after)::text from ("
+        " select distinct on (ref) ref, after from (select coalesce(after, before)->>'external_ref' as ref, after, audit_id"
+        " from warden.audit_log where action in ('apply', 'rollback')) a where ref = any(%s) order by ref, audit_id desc) latest"
+        " where after is not null", ([twice, edited, imported],)))
     # `before` of the last change to an item is the `after` of the one before it, so that state comes back too
     images = as_role(db, "warden_owner", "select before, after from warden.audit_log where action = 'apply'"
                                          " and after->>'external_ref' = %s order by audit_id", (twice,))

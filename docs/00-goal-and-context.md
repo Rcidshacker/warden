@@ -20,7 +20,7 @@ Ruchit Das, Thane, India. Fresher (B.Tech Computer Engineering, AIML, May 2026).
 |---|---|---|
 | Event-triggered queue, durable state | DBOS workflows on Postgres: a killed run finishes once, and approvals wait across restarts. One checkpoint per digest, not per call, and a daily poll instead of an event queue (D45, D49) | 01 |
 | Headless model-agnostic runtime | Thin loop plus LiteLLM SDK over Claude, Gemini, Ollama | 01 |
-| Human review gate, atomic rollback | Staging table, consent row, one-transaction apply, outbox. Rollback command not built (D49): `audit_log` keeps before and after | 01, 02 |
+| Human review gate, atomic rollback | Staging table, consent row, one-transaction apply, outbox. `warden rollback` restores the saved state in one transaction (D50); GitHub follows through the outbox | 01, 02 |
 | Complete run logging in the warehouse | `runs`, `steps`, `llm_calls`, `tool_calls` tables (Postgres is the warehouse here) | 01 |
 | Evaluation layer plus CI gate | Golden suites, safety cases, GitHub Actions gate. The judge is advisory and not calibrated: no human labels yet (D40) | 03 |
 | Agent portfolio plus a meta layer | One agent as a skill folder. The other agents and the meta agent are not built (L3 to L5) | 04 |

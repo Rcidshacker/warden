@@ -29,7 +29,7 @@ _REF = re.compile(r"([A-Za-z0-9_.-]+)#([1-9][0-9]*)")
 
 
 class GitHubError(RuntimeError):
-    pass
+    replaced: dict = {}  # what a failed write may already have overwritten; see GitHubSender  # noqa: RUF012
 
 
 def parse_repos(text: str) -> dict[str, str]:
@@ -210,22 +210,27 @@ class GitHubSender:
         if "assignee" in change:  # replaces all assignees: a work item has one owner
             del change["assignee"]
             change["assignees"] = [payload["owner"]] if payload["owner"] else []
-        # The old values, in the words of a payload, so that a rollback can put them back.
+        # The old values, in the words of a payload, so that a rollback can put them back. An error after the write starts
+        # carries them too: GitHub may have taken a part of it.
         # shortcut: lost if a crash falls between this write and the outbox mark (the resend finds nothing to change),
         # and only the first of several assignees is kept; store them before the write if either matters.
         old_status = "open" if issue["state"] == "open" else "cancelled" if issue.get("state_reason") == "not_planned" else "done"
         old = {"title": ("title", issue["title"]), "state": ("status", old_status), "assignees": ("owner", assigned[0] if assigned else None)}
         replaced = dict(old[field] for field in change if field in old)
-        if change:
-            issue = _request(self.client, "PATCH", url, self.token(), json=change).json()
+        try:
+            if change:
+                issue = _request(self.client, "PATCH", url, self.token(), json=change).json()
 
-        if "title" in change and issue["title"].strip() != change["title"].strip():
-            raise GitHubError(f"{ref}: GitHub did not set the title")
-        if "state" in change and issue["state"] != change["state"]:
-            raise GitHubError(f"{ref}: GitHub did not set the state to {change['state']}")
-        if "assignees" in change:  # GitHub drops a user who cannot be assigned, and still answers 200
-            got = [a["login"].casefold() for a in issue.get("assignees") or []]
-            if got != [a.casefold() for a in change["assignees"]]:
-                raise GitHubError(f"{ref}: GitHub did not set the assignee (can this user be assigned?)")
+            if "title" in change and issue["title"].strip() != change["title"].strip():
+                raise GitHubError(f"{ref}: GitHub did not set the title")
+            if "state" in change and issue["state"] != change["state"]:
+                raise GitHubError(f"{ref}: GitHub did not set the state to {change['state']}")
+            if "assignees" in change:  # GitHub drops a user who cannot be assigned, and still answers 200
+                got = [a["login"].casefold() for a in issue.get("assignees") or []]
+                if got != [a.casefold() for a in change["assignees"]]:
+                    raise GitHubError(f"{ref}: GitHub did not set the assignee (can this user be assigned?)")
+        except GitHubError as exc:
+            exc.replaced = replaced
+            raise
         return {"external_ref": ref, "updated": sorted(change), "state": issue["state"], "not_synced": not_synced, "stale": stale,
                 "replaced": replaced}

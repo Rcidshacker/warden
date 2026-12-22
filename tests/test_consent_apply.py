@@ -8,7 +8,9 @@ everything is rolled back. Real-login checks through the pooler live in test_poo
 import datetime
 import json
 import os
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import httpx
@@ -211,6 +213,82 @@ def test_rollback_undoes_applied_changes_newest_first_here_and_on_github(db, mon
     as_role(db, "warden_applier")
     dispatch_outbox(db, sender)
     assert issue["title"] == "on GitHub"
+
+
+def test_rollback_after_failed_and_partly_done_sends(db):
+    issue = {"title": "old", "state": "closed", "state_reason": "not_planned", "assignees": [{"login": "asha"}]}
+    refuse = ["ben"]
+
+    def github(request):
+        if request.method == "PATCH":
+            change = json.loads(request.content)
+            if "assignees" in change:
+                change["assignees"] = [{"login": a} for a in change["assignees"] if a not in refuse]
+            issue.update(change)
+        return httpx.Response(200, json=issue)
+
+    def rollback(pid):
+        as_role(db, "warden_approver")
+        plan = gate.rollback(db, pid)
+        as_role(db, "warden_applier")
+        return plan
+
+    sender = GitHubSender(lambda: "t", {"o": "org/o"}, httpx.Client(transport=httpx.MockTransport(github)))
+    old = {"title": "old", "status": "cancelled", "owner": "asha"}
+
+    pid = applied(db, "o#88", "New", status="open", owner="ben")
+    assert dispatch_outbox(db, sender) == 0 and issue["title"] == "New"  # the title went through, the assignee did not
+    refuse.clear()
+    make_due(db)
+    assert dispatch_outbox(db, sender) == 1
+    assert rollback(pid)["github"] == old  # both tries together
+    dispatch_outbox(db, sender)
+    assert (issue["title"], issue["state"], issue["state_reason"], issue["assignees"]) == ("old", "closed", "not_planned", [{"login": "asha"}])
+
+    refuse.append("ben")
+    pid = applied(db, "o#88", "New", status="open", owner="ben")
+    for _ in range(gate.MAX_ATTEMPTS):
+        make_due(db)
+        dispatch_outbox(db, sender)
+    plan = rollback(pid)
+    assert plan["github"] == old and "by hand" in plan["github_note"]
+    assert dispatch_outbox(db, sender) == 1 and issue["title"] == "old"  # the failed row no longer blocks the item
+    applied(db, "o#88", "Next")
+    dispatch_outbox(db, sender)
+    assert issue["title"] == "Next"
+
+
+def test_an_apply_waits_for_a_rollback_of_the_same_item():
+    """Two real sessions, so this one commits. Without the lock the audit row of the second apply holds the undone state."""
+    try:
+        one = psycopg.connect(DB_URL, connect_timeout=3, autocommit=True)
+    except psycopg.OperationalError as e:
+        if os.environ.get("CI"):
+            pytest.fail(f"database not reachable in CI: {e}")
+        pytest.skip(f"database not reachable: {e}")
+    ref, ids = f"race-{uuid.uuid4()}#1", []
+    with one, psycopg.connect(DB_URL, autocommit=True) as two:
+        for conn in (one, two):
+            conn.execute("set role warden_owner")
+        try:
+            for title in ("P1", "P2"):
+                ids.append(one.execute("insert into staging.proposals (agent_role, payload) values ('agent_github_digest', %s) returning proposal_id",
+                                       (Jsonb({"external_ref": ref, "title": title}),)).fetchone()[0])
+                approve(one, ids[-1])
+            apply(one, ids[0])
+            one.execute("update warden.outbox set status = 'sent', response = '{}' where proposal_id = %s", (ids[0],))
+            with ThreadPoolExecutor(1) as pool:
+                with one.transaction():
+                    gate.rollback(one, ids[0])
+                    second = pool.submit(apply, two, ids[1])
+                    time.sleep(0.5)
+                    assert not second.done()
+                second.result(timeout=10)
+            assert one.execute("select before from warden.audit_log where proposal_id = %s and action = 'apply'", (ids[1],)).fetchone()[0] is None
+        finally:
+            for table in ("warden.outbox", "warden.audit_log", "warden.consents", "staging.proposals"):
+                one.execute(f"delete from {table} where proposal_id = any(%s)", (ids,))
+            one.execute("delete from work.work_items where external_ref = %s", (ref,))
 
 
 def test_rollback_leaves_a_newer_github_edit_alone_and_never_writes_a_redacted_title(db):

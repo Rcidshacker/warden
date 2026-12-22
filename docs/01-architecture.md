@@ -65,9 +65,9 @@ event (webhook / schedule / CLI)
   -> ledger entry on acceptance
 ```
 
-As built (D45, D49): the trigger is the worker's daily loop, and one DBOS step covers a digest's reads, model call and staging, so a crash before the commit repeats the model call. The other lines are the design for later agents.
+As built (D45, D49, D50): the trigger is the worker's daily loop, and one DBOS step covers a digest's reads, model call and staging, so a crash before the commit repeats the model call. The other lines are the design for later agents.
 
-Rollback (not built, D49): internal changes would be reverted by applying the reverse diff stored in `audit_log`. External effects are tiered by reversibility (below).
+Rollback (`warden rollback <proposal_id>`, approver login, D50): one transaction restores the state that `audit_log` saved, marks the proposal `rolled_back`, and queues the reverse GitHub change. It refuses if a newer proposal or a hand edit changed the item since, or if the change is still waiting to be sent. External effects are tiered by reversibility (below).
 
 ## Tiers
 

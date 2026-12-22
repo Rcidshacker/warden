@@ -174,3 +174,17 @@ After the final review, while checking the egress list:
 | F-8 | Must | docs/00 and docs/01 still claimed four agents, a meta agent, a calibrated judge and OpenTofu | read | Wording fixed |
 
 Gates after F-7 and F-8: ruff clean, registry valid, pgTAP 181 of 181, pytest 371 passed and 1 skipped, and the image was rebuilt and started locally. F-1 to F-8 had no further independent review.
+
+# Rollback command review (2026-12-22)
+
+One reviewer agent that had not written the code reviewed `warden rollback` (`a583955`, D50) for correctness and security.
+
+| # | Level | Finding | Evidence | Status |
+|---|---|---|---|---|
+| R-1 | Must | A change whose GitHub send failed for good could never be rolled back, and it held back every later change of that item | repro | Fixed: the rollback gives the failed send up (`cancelled`) and says to check GitHub by hand |
+| R-2 | Must | When GitHub took only a part of a change, the old values were lost, so the rollback left the new title there | repro | Fixed: they are kept across tries, the earliest wins |
+| R-3 | Must | "Nothing to undo" was printed when the old value was only unknown | repro | Fixed |
+| R-4 | Must | An apply that ran at the same moment as a rollback of the same item saved the undone state as its `before` | read, then a test with two sessions, red without the fix | Fixed: one lock per work item |
+| R-5 | Minor | The sender's response could name another work item; one redacted field dropped the whole reverse change; a title was wrongly `stale` after an owner-only rollback; the drill's rebuild ignored rollbacks; missing tests | repro or read | Fixed |
+
+Accepted limits: if the apply service dies between the GitHub write and the outbox mark, the old value is not recorded and the command says to check by hand; only the first of several replaced assignees comes back. Gates: ruff clean, pgTAP 197 of 197, pytest 376 passed and 1 skipped. Not checked: live GitHub, hosted Supabase. These fixes had no further independent review.
