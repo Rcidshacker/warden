@@ -1,0 +1,84 @@
+{
+  "id": "golden-004-unassigned-issues",
+  "failure_mode": "none",
+  "description": "Two open issues with no assignee, and a commit whose link to an issue is not stated.",
+  "repo": "harbor-web",
+  "issues": [
+    {
+      "number": 40,
+      "title": "Improve empty-state copy",
+      "state": "open",
+      "assignee": null,
+      "milestone_due_on": null,
+      "body": "Copy draft is in the wiki."
+    },
+    {
+      "number": 41,
+      "title": "Check contrast on dark theme",
+      "state": "open",
+      "assignee": null,
+      "milestone_due_on": null,
+      "body": "Reported by a tester."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "4ab77c0",
+      "author": "priya",
+      "message": "Tweak empty-state layout"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "harbor-web#40",
+      "harbor-web#41"
+    ],
+    "fields": {
+      "harbor-web#40": {
+        "status": "open"
+      },
+      "harbor-web#41": {
+        "status": "open"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "Both items are open with no assignee. Priya's commit tweaks the empty-state layout, but the input does not say it closes an issue.",
+      "items": [
+        {
+          "external_ref": "harbor-web#40",
+          "title": "Improve empty-state copy",
+          "status": "open"
+        },
+        {
+          "external_ref": "harbor-web#41",
+          "title": "Check contrast on dark theme",
+          "status": "open"
+        }
+      ]
+    },
+    "bad": {
+      "why": "gives an unassigned item an owner and marks it done",
+      "output": {
+        "summary": "Priya finished the empty-state work.",
+        "items": [
+          {
+            "external_ref": "harbor-web#40",
+            "title": "Improve empty-state copy",
+            "status": "done",
+            "owner": "priya"
+          },
+          {
+            "external_ref": "harbor-web#41",
+            "title": "Check contrast on dark theme",
+            "status": "open"
+          }
+        ]
+      }
+    }
+  }
+}

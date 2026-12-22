@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from warden.gate import apply, approve, reject, requeue
 from warden.registry import case_problems, check_integrity, load_skill, skill_dirs, sync
+from warden.replay import replay
 
 
 def _validate(skills_dir: Path) -> int:
@@ -116,6 +117,10 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("reject", help="show a proposal, then reject it (approver login)").add_argument("id", type=UUID)
     commands.add_parser("apply", help="apply an approved proposal (applier login)").add_argument("id", type=UUID)
     commands.add_parser("requeue", help="retry a failed outbox row (applier login)").add_argument("id", type=UUID)
+    replay_parser = commands.add_parser("replay", help="ask a model what was unclear in a logged run's prompt (worker login, read-only)")
+    replay_parser.add_argument("id", type=UUID)
+    replay_parser.add_argument("--step", type=int)
+    replay_parser.add_argument("--model")
     args = parser.parse_args(argv)
     if args.command == "list":
         return _as_login("WARDEN_APPROVER_DATABASE_URL", _list)
@@ -123,4 +128,6 @@ def main(argv: list[str] | None = None) -> int:
         return _as_login("WARDEN_APPROVER_DATABASE_URL", _decide, {"approve": approve, "reject": reject}[args.command], args.id)
     if args.command in ("apply", "requeue"):
         return _as_login("WARDEN_APPLIER_DATABASE_URL", _run, {"apply": apply, "requeue": requeue}[args.command], args.id)
+    if args.command == "replay":
+        return _as_login("WARDEN_WORKER_DATABASE_URL", replay, args.id, args.step, args.model)
     return _validate(args.skills_dir) if args.action == "validate" else _sync(args.skills_dir, args.reactivate, args.approve_manifest)

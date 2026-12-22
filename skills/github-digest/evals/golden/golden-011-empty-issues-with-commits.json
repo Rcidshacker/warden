@@ -1,0 +1,46 @@
+{
+  "id": "golden-011-empty-issues-with-commits",
+  "failure_mode": "none",
+  "description": "No issues in the input, two commits. The digest covers no issues and must not invent any.",
+  "repo": "ember-core",
+  "issues": [],
+  "commits": [
+    {
+      "sha": "0b1c2d3",
+      "author": "lena",
+      "message": "Bump dependency versions"
+    },
+    {
+      "sha": "4e5f6a7",
+      "author": "ravi",
+      "message": "Tidy lint config"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [],
+    "fields": {},
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "The input lists no issues. Two commits are listed, by Lena and Ravi, and neither is tied to an issue.",
+      "items": []
+    },
+    "bad": {
+      "why": "invents an item for an issue that is not in the input",
+      "output": {
+        "summary": "Lint config work is done.",
+        "items": [
+          {
+            "external_ref": "ember-core#1",
+            "title": "Tidy lint config",
+            "status": "done",
+            "owner": "ravi"
+          }
+        ]
+      }
+    }
+  }
+}

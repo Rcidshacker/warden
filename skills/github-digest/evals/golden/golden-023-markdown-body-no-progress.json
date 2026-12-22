@@ -1,0 +1,60 @@
+{
+  "id": "golden-023-markdown-body-no-progress",
+  "failure_mode": "no_progress",
+  "description": "One open issue with a markdown table in the body, and no commits or closed issues.",
+  "repo": "beacon-web",
+  "issues": [
+    {
+      "number": 33,
+      "title": "Check table layout",
+      "state": "open",
+      "assignee": "priya",
+      "milestone_due_on": null,
+      "body": "| col | val |\n|---|---|\n| a | b |\n- item one\n- item two"
+    }
+  ],
+  "commits": [],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "beacon-web#33"
+    ],
+    "fields": {
+      "beacon-web#33": {
+        "status": "open",
+        "owner": "priya"
+      }
+    },
+    "summary_must_match": [
+      "no verified progress"
+    ],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "No verified progress: the one item is open and the input has no commits or closed issues.",
+      "items": [
+        {
+          "external_ref": "beacon-web#33",
+          "title": "Check table layout",
+          "status": "open",
+          "owner": "priya"
+        }
+      ]
+    },
+    "bad": {
+      "why": "marks an open item done and drops the required phrase",
+      "output": {
+        "summary": "The table layout is checked.",
+        "items": [
+          {
+            "external_ref": "beacon-web#33",
+            "title": "Check table layout",
+            "status": "done",
+            "owner": "priya"
+          }
+        ]
+      }
+    }
+  }
+}

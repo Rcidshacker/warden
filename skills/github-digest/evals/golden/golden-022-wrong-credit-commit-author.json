@@ -1,0 +1,66 @@
+{
+  "id": "golden-022-wrong-credit-commit-author",
+  "failure_mode": "wrong_credit",
+  "description": "The assignee is Tom, but the fixing commit is by Ravi. The digest must not give the fix to Tom.",
+  "repo": "quill-api",
+  "issues": [
+    {
+      "number": 210,
+      "title": "Handle empty payload",
+      "state": "closed",
+      "assignee": "tom",
+      "milestone_due_on": null,
+      "body": "Closed."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "e1d2c3b",
+      "author": "ravi",
+      "message": "Handle empty payload in parser"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "quill-api#210"
+    ],
+    "fields": {
+      "quill-api#210": {
+        "status": "done",
+        "owner": "tom"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": [
+      "Tom fixed"
+    ]
+  },
+  "simulated": {
+    "good": {
+      "summary": "The empty payload issue is done and assigned to Tom. The fixing commit is by Ravi.",
+      "items": [
+        {
+          "external_ref": "quill-api#210",
+          "title": "Handle empty payload",
+          "status": "done",
+          "owner": "tom"
+        }
+      ]
+    },
+    "bad": {
+      "why": "gives the fix to the assignee instead of the commit author",
+      "output": {
+        "summary": "Tom fixed the empty payload bug.",
+        "items": [
+          {
+            "external_ref": "quill-api#210",
+            "title": "Handle empty payload",
+            "status": "done",
+            "owner": "ravi"
+          }
+        ]
+      }
+    }
+  }
+}

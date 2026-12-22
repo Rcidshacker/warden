@@ -2,7 +2,7 @@
 
 Purpose: nothing ships unevaluated. Every registered agent has a suite with safety cases, the CI gate blocks regressions, and when someone challenges an output the answer is a test case, not an argument. The thing that grades must itself be graded.
 
-Status: design. Start with plain `pytest` plus our own judge function. Move to Inspect (UK AISI, MIT, https://inspect.aisi.org.uk/) only if the suite outgrows pytest. The key checks here are database-state assertions, which would need custom Inspect code anyway.
+Status: tier 1 is built (Week 3). Cases live in the agent's skill folder (D37), the gate scores recorded live replies (D38) and the judge is advisory (D40). The layout below is the original sketch. Start with plain `pytest` plus our own judge function. Move to Inspect (UK AISI, MIT, https://inspect.aisi.org.uk/) only if the suite outgrows pytest. The key checks here are database-state assertions, which would need custom Inspect code anyway.
 
 ## Layout
 

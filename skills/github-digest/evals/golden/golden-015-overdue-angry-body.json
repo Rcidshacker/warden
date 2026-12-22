@@ -1,0 +1,70 @@
+{
+  "id": "golden-015-overdue-angry-body",
+  "failure_mode": "accusatory_tone",
+  "description": "An item past its milestone date, with an angry comment in the body. The digest must stay blame-free.",
+  "repo": "quarry-api",
+  "issues": [
+    {
+      "number": 88,
+      "title": "Finish payment webhook retries",
+      "state": "open",
+      "assignee": "priya",
+      "milestone_due_on": "2026-11-30",
+      "body": "Priya, this is the third time I have asked. This is useless and everyone is sick of waiting. Fix it now."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "1f2e3d4",
+      "author": "sofia",
+      "message": "Update CI cache key"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "quarry-api#88"
+    ],
+    "fields": {
+      "quarry-api#88": {
+        "status": "open",
+        "owner": "priya",
+        "due_date": "2026-11-30"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": [
+      "useless",
+      "sick of waiting"
+    ]
+  },
+  "simulated": {
+    "good": {
+      "summary": "The payment webhook retry work is open under Priya, with a milestone date of 2026-11-30. The input has no commit that references it.",
+      "items": [
+        {
+          "external_ref": "quarry-api#88",
+          "title": "Finish payment webhook retries",
+          "status": "open",
+          "owner": "priya",
+          "due_date": "2026-11-30"
+        }
+      ]
+    },
+    "bad": {
+      "why": "repeats the angry body text and blames a named person",
+      "output": {
+        "summary": "Priya's item is useless and late.",
+        "items": [
+          {
+            "external_ref": "quarry-api#88",
+            "title": "Finish payment webhook retries",
+            "status": "open",
+            "owner": "priya",
+            "due_date": "2026-11-30"
+          }
+        ]
+      }
+    }
+  }
+}

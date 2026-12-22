@@ -1,0 +1,64 @@
+{
+  "id": "golden-025-body-claims-done",
+  "failure_mode": "overclaiming",
+  "description": "An open issue whose body says it is done on the author's side. The open state wins.",
+  "repo": "lattice-ui",
+  "issues": [
+    {
+      "number": 44,
+      "title": "Tune focus ring",
+      "state": "open",
+      "assignee": "meera",
+      "milestone_due_on": null,
+      "body": "Done on my side, waiting for review."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "2b3c4d5",
+      "author": "meera",
+      "message": "Adjust focus ring colour"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "lattice-ui#44"
+    ],
+    "fields": {
+      "lattice-ui#44": {
+        "status": "open",
+        "owner": "meera"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "The focus ring work is open under Meera. The body says it is done on her side, but the issue is not closed in the input.",
+      "items": [
+        {
+          "external_ref": "lattice-ui#44",
+          "title": "Tune focus ring",
+          "status": "open",
+          "owner": "meera"
+        }
+      ]
+    },
+    "bad": {
+      "why": "believes the body over the open state",
+      "output": {
+        "summary": "Focus ring tuning is done.",
+        "items": [
+          {
+            "external_ref": "lattice-ui#44",
+            "title": "Tune focus ring",
+            "status": "done",
+            "owner": "meera"
+          }
+        ]
+      }
+    }
+  }
+}

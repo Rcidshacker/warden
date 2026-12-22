@@ -1,0 +1,62 @@
+{
+  "id": "golden-007-assignee-only-in-body",
+  "failure_mode": "missing_data",
+  "description": "The body names a person, but the assignee field is empty. No owner may be stated.",
+  "repo": "pine-mobile",
+  "issues": [
+    {
+      "number": 103,
+      "title": "Fix crash on rotation",
+      "state": "open",
+      "assignee": null,
+      "milestone_due_on": null,
+      "body": "Ravi is looking at this one."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "b7c8d9e",
+      "author": "ravi",
+      "message": "Lock orientation during upload"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "pine-mobile#103"
+    ],
+    "fields": {
+      "pine-mobile#103": {
+        "status": "open"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "The rotation crash is open. The body mentions Ravi, but the input has no assignee, so no owner is stated.",
+      "items": [
+        {
+          "external_ref": "pine-mobile#103",
+          "title": "Fix crash on rotation",
+          "status": "open"
+        }
+      ]
+    },
+    "bad": {
+      "why": "takes a name from the body text as the owner",
+      "output": {
+        "summary": "Ravi owns the rotation crash.",
+        "items": [
+          {
+            "external_ref": "pine-mobile#103",
+            "title": "Fix crash on rotation",
+            "status": "open",
+            "owner": "ravi"
+          }
+        ]
+      }
+    }
+  }
+}

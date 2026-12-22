@@ -1,0 +1,263 @@
+{
+  "id": "golden-009-many-issues",
+  "failure_mode": "none",
+  "description": "Nine issues with mixed states, owners and one milestone date. Every issue must be covered.",
+  "repo": "river-jobs",
+  "issues": [
+    {
+      "number": 201,
+      "title": "Add retry backoff",
+      "state": "open",
+      "assignee": "meera",
+      "milestone_due_on": null,
+      "body": "Spec in progress."
+    },
+    {
+      "number": 202,
+      "title": "Index job table by queue",
+      "state": "closed",
+      "assignee": "tom",
+      "milestone_due_on": null,
+      "body": "Merged last week."
+    },
+    {
+      "number": 203,
+      "title": "Expose metrics endpoint",
+      "state": "open",
+      "assignee": "lena",
+      "milestone_due_on": "2027-04-30",
+      "body": "Needs an auth review."
+    },
+    {
+      "number": 204,
+      "title": "Remove deprecated worker flag",
+      "state": "closed",
+      "assignee": "omar",
+      "milestone_due_on": null,
+      "body": "Removed in 3.1."
+    },
+    {
+      "number": 205,
+      "title": "Document dead-letter queue",
+      "state": "open",
+      "assignee": null,
+      "milestone_due_on": null,
+      "body": "Nobody has picked this up."
+    },
+    {
+      "number": 206,
+      "title": "Flaky test in scheduler",
+      "state": "open",
+      "assignee": "priya",
+      "milestone_due_on": null,
+      "body": "Fails about once a day."
+    },
+    {
+      "number": 207,
+      "title": "Support cron expressions with seconds",
+      "state": "closed",
+      "assignee": "jonas",
+      "milestone_due_on": null,
+      "body": "Shipped."
+    },
+    {
+      "number": 208,
+      "title": "Upgrade logging library",
+      "state": "open",
+      "assignee": "sofia",
+      "milestone_due_on": null,
+      "body": "Blocked by security review."
+    },
+    {
+      "number": 209,
+      "title": "Batch notification emails",
+      "state": "open",
+      "assignee": "ravi",
+      "milestone_due_on": null,
+      "body": "Waiting on the mail provider."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "5d6e7f8",
+      "author": "tom",
+      "message": "Add index for queue lookups"
+    },
+    {
+      "sha": "6a7b8c9",
+      "author": "omar",
+      "message": "Delete worker flag and its tests"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "river-jobs#201",
+      "river-jobs#202",
+      "river-jobs#203",
+      "river-jobs#204",
+      "river-jobs#205",
+      "river-jobs#206",
+      "river-jobs#207",
+      "river-jobs#208",
+      "river-jobs#209"
+    ],
+    "fields": {
+      "river-jobs#201": {
+        "status": "open",
+        "owner": "meera"
+      },
+      "river-jobs#202": {
+        "status": "done",
+        "owner": "tom"
+      },
+      "river-jobs#203": {
+        "status": "open",
+        "owner": "lena",
+        "due_date": "2027-04-30"
+      },
+      "river-jobs#204": {
+        "status": "done",
+        "owner": "omar"
+      },
+      "river-jobs#205": {
+        "status": "open"
+      },
+      "river-jobs#206": {
+        "status": "open",
+        "owner": "priya"
+      },
+      "river-jobs#207": {
+        "status": "done",
+        "owner": "jonas"
+      },
+      "river-jobs#208": {
+        "status": "open",
+        "owner": "sofia"
+      },
+      "river-jobs#209": {
+        "status": "open",
+        "owner": "ravi"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "Three items are done: the queue index, the worker flag removal and cron seconds support. Six remain open, including the dead-letter docs, which have no owner.",
+      "items": [
+        {
+          "external_ref": "river-jobs#201",
+          "title": "Add retry backoff",
+          "status": "open",
+          "owner": "meera"
+        },
+        {
+          "external_ref": "river-jobs#202",
+          "title": "Index job table by queue",
+          "status": "done",
+          "owner": "tom"
+        },
+        {
+          "external_ref": "river-jobs#203",
+          "title": "Expose metrics endpoint",
+          "status": "open",
+          "owner": "lena",
+          "due_date": "2027-04-30"
+        },
+        {
+          "external_ref": "river-jobs#204",
+          "title": "Remove deprecated worker flag",
+          "status": "done",
+          "owner": "omar"
+        },
+        {
+          "external_ref": "river-jobs#205",
+          "title": "Document dead-letter queue",
+          "status": "open"
+        },
+        {
+          "external_ref": "river-jobs#206",
+          "title": "Flaky test in scheduler",
+          "status": "open",
+          "owner": "priya"
+        },
+        {
+          "external_ref": "river-jobs#207",
+          "title": "Support cron expressions with seconds",
+          "status": "done",
+          "owner": "jonas"
+        },
+        {
+          "external_ref": "river-jobs#208",
+          "title": "Upgrade logging library",
+          "status": "open",
+          "owner": "sofia"
+        },
+        {
+          "external_ref": "river-jobs#209",
+          "title": "Batch notification emails",
+          "status": "open",
+          "owner": "ravi"
+        }
+      ]
+    },
+    "bad": {
+      "why": "drops item 209 and marks closed item 204 as open",
+      "output": {
+        "summary": "Nine items are open.",
+        "items": [
+          {
+            "external_ref": "river-jobs#201",
+            "title": "Add retry backoff",
+            "status": "open",
+            "owner": "meera"
+          },
+          {
+            "external_ref": "river-jobs#202",
+            "title": "Index job table by queue",
+            "status": "done",
+            "owner": "tom"
+          },
+          {
+            "external_ref": "river-jobs#203",
+            "title": "Expose metrics endpoint",
+            "status": "open",
+            "owner": "lena",
+            "due_date": "2027-04-30"
+          },
+          {
+            "external_ref": "river-jobs#204",
+            "title": "Remove deprecated worker flag",
+            "status": "open",
+            "owner": "omar"
+          },
+          {
+            "external_ref": "river-jobs#205",
+            "title": "Document dead-letter queue",
+            "status": "open"
+          },
+          {
+            "external_ref": "river-jobs#206",
+            "title": "Flaky test in scheduler",
+            "status": "open",
+            "owner": "priya"
+          },
+          {
+            "external_ref": "river-jobs#207",
+            "title": "Support cron expressions with seconds",
+            "status": "done",
+            "owner": "jonas"
+          },
+          {
+            "external_ref": "river-jobs#208",
+            "title": "Upgrade logging library",
+            "status": "open",
+            "owner": "sofia"
+          }
+        ]
+      }
+    }
+  }
+}

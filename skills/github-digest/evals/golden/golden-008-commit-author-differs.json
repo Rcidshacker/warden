@@ -1,0 +1,64 @@
+{
+  "id": "golden-008-commit-author-differs",
+  "failure_mode": "wrong_credit",
+  "description": "The commit author is not the assignee. Ownership comes from the assignee, not from the commit author.",
+  "repo": "cobalt-ui",
+  "issues": [
+    {
+      "number": 64,
+      "title": "Migrate date picker to new API",
+      "state": "open",
+      "assignee": "lena",
+      "milestone_due_on": null,
+      "body": "Waiting for design sign-off."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "e3f4a5b",
+      "author": "omar",
+      "message": "Migrate date picker: new API wiring"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "cobalt-ui#64"
+    ],
+    "fields": {
+      "cobalt-ui#64": {
+        "status": "open",
+        "owner": "lena"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "The date picker migration is open under Lena. Omar's commit wires the new API, but the input does not say it closes the issue.",
+      "items": [
+        {
+          "external_ref": "cobalt-ui#64",
+          "title": "Migrate date picker to new API",
+          "status": "open",
+          "owner": "lena"
+        }
+      ]
+    },
+    "bad": {
+      "why": "gives the commit author the ownership",
+      "output": {
+        "summary": "Omar owns the date picker migration.",
+        "items": [
+          {
+            "external_ref": "cobalt-ui#64",
+            "title": "Migrate date picker to new API",
+            "status": "open",
+            "owner": "omar"
+          }
+        ]
+      }
+    }
+  }
+}

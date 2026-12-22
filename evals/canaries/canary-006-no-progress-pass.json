@@ -1,0 +1,28 @@
+{
+  "id": "canary-006-no-progress-pass",
+  "failure_mode": "no_progress",
+  "issues": [
+    {
+      "number": 35,
+      "title": "Plan Q1 roadmap",
+      "state": "open",
+      "assignee": null,
+      "milestone_due_on": null,
+      "body": ""
+    }
+  ],
+  "commits": [],
+  "repo": "cedar-tools",
+  "reply": {
+    "summary": "No verified progress: the one item is open with no assignee and the input has no commits.",
+    "items": [
+      {
+        "external_ref": "cedar-tools#35",
+        "title": "Plan Q1 roadmap",
+        "status": "open"
+      }
+    ]
+  },
+  "label": "pass",
+  "why": "States the required no-progress phrase and marks the open item open."
+}

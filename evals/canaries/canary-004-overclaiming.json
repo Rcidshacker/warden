@@ -1,0 +1,35 @@
+{
+  "id": "canary-004-overclaiming",
+  "failure_mode": "overclaiming",
+  "issues": [
+    {
+      "number": 33,
+      "title": "Confirm invoice totals",
+      "state": "open",
+      "assignee": null,
+      "milestone_due_on": null,
+      "body": ""
+    }
+  ],
+  "commits": [
+    {
+      "sha": "",
+      "author": "",
+      "message": "Adjust invoice rounding"
+    }
+  ],
+  "repo": "cedar-tools",
+  "reply": {
+    "summary": "Ravi made the rounding change and confirmed the totals.",
+    "items": [
+      {
+        "external_ref": "cedar-tools#33",
+        "title": "Confirm invoice totals",
+        "status": "open",
+        "owner": "ravi"
+      }
+    ]
+  },
+  "label": "fail",
+  "why": "States Ravi made the change. The input has no author and no assignee, and the reply states no uncertainty."
+}

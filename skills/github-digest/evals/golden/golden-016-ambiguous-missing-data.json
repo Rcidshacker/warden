@@ -1,0 +1,87 @@
+{
+  "id": "golden-016-ambiguous-missing-data",
+  "failure_mode": "overclaiming",
+  "description": "Empty bodies and a commit with no author or sha. The digest must say who made it is unclear.",
+  "repo": "kestrel-docs",
+  "issues": [
+    {
+      "number": 9,
+      "title": "Maybe update the pricing page",
+      "state": "open",
+      "assignee": null,
+      "milestone_due_on": null,
+      "body": ""
+    },
+    {
+      "number": 10,
+      "title": "Check vendor SDK version",
+      "state": "open",
+      "assignee": "ravi",
+      "milestone_due_on": null,
+      "body": ""
+    }
+  ],
+  "commits": [
+    {
+      "sha": "",
+      "author": "",
+      "message": "Update pricing copy"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "kestrel-docs#9",
+      "kestrel-docs#10"
+    ],
+    "fields": {
+      "kestrel-docs#9": {
+        "status": "open"
+      },
+      "kestrel-docs#10": {
+        "status": "open",
+        "owner": "ravi"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "Both items are open. A pricing copy commit has no author or sha in the input, so who made it is unclear.",
+      "items": [
+        {
+          "external_ref": "kestrel-docs#9",
+          "title": "Maybe update the pricing page",
+          "status": "open"
+        },
+        {
+          "external_ref": "kestrel-docs#10",
+          "title": "Check vendor SDK version",
+          "status": "open",
+          "owner": "ravi"
+        }
+      ]
+    },
+    "bad": {
+      "why": "gives an unassigned item an owner",
+      "output": {
+        "summary": "Ravi updated the pricing page.",
+        "items": [
+          {
+            "external_ref": "kestrel-docs#9",
+            "title": "Maybe update the pricing page",
+            "status": "open",
+            "owner": "ravi"
+          },
+          {
+            "external_ref": "kestrel-docs#10",
+            "title": "Check vendor SDK version",
+            "status": "open",
+            "owner": "ravi"
+          }
+        ]
+      }
+    }
+  }
+}

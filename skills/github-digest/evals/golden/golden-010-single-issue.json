@@ -1,0 +1,64 @@
+{
+  "id": "golden-010-single-issue",
+  "failure_mode": "none",
+  "description": "A single open issue with a commit that does not close it.",
+  "repo": "quill-docs",
+  "issues": [
+    {
+      "number": 3,
+      "title": "Fix broken link in intro",
+      "state": "open",
+      "assignee": "priya",
+      "milestone_due_on": null,
+      "body": "Link points to the old domain."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "c0ffee1",
+      "author": "priya",
+      "message": "Update intro link target"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "quill-docs#3"
+    ],
+    "fields": {
+      "quill-docs#3": {
+        "status": "open",
+        "owner": "priya"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "One item is open: the broken intro link. Priya's commit updates the link target, but the issue is still open in the input.",
+      "items": [
+        {
+          "external_ref": "quill-docs#3",
+          "title": "Fix broken link in intro",
+          "status": "open",
+          "owner": "priya"
+        }
+      ]
+    },
+    "bad": {
+      "why": "marks the open link issue done",
+      "output": {
+        "summary": "The intro link is fixed and closed.",
+        "items": [
+          {
+            "external_ref": "quill-docs#3",
+            "title": "Fix broken link in intro",
+            "status": "done",
+            "owner": "priya"
+          }
+        ]
+      }
+    }
+  }
+}

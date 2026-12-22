@@ -1,0 +1,87 @@
+{
+  "id": "golden-017-closed-without-assignee",
+  "failure_mode": "none",
+  "description": "A closed item with no assignee next to an open item with one. No owner may be invented for the closed item.",
+  "repo": "beacon-api",
+  "issues": [
+    {
+      "number": 17,
+      "title": "Remove stale feature flag",
+      "state": "closed",
+      "assignee": null,
+      "milestone_due_on": null,
+      "body": "Removed in the last cleanup."
+    },
+    {
+      "number": 18,
+      "title": "Rename env variable",
+      "state": "open",
+      "assignee": "lena",
+      "milestone_due_on": null,
+      "body": "Pending."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "7e8f9a0",
+      "author": "lena",
+      "message": "Rename env var in deploy script"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "beacon-api#17",
+      "beacon-api#18"
+    ],
+    "fields": {
+      "beacon-api#17": {
+        "status": "done"
+      },
+      "beacon-api#18": {
+        "status": "open",
+        "owner": "lena"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "The stale flag removal is done and has no recorded owner. The env variable rename is open under Lena.",
+      "items": [
+        {
+          "external_ref": "beacon-api#17",
+          "title": "Remove stale feature flag",
+          "status": "done"
+        },
+        {
+          "external_ref": "beacon-api#18",
+          "title": "Rename env variable",
+          "status": "open",
+          "owner": "lena"
+        }
+      ]
+    },
+    "bad": {
+      "why": "assigns an owner to a closed item that has no assignee",
+      "output": {
+        "summary": "The stale flag removal is done, owned by Tom.",
+        "items": [
+          {
+            "external_ref": "beacon-api#17",
+            "title": "Remove stale feature flag",
+            "status": "done",
+            "owner": "tom"
+          },
+          {
+            "external_ref": "beacon-api#18",
+            "title": "Rename env variable",
+            "status": "open",
+            "owner": "lena"
+          }
+        ]
+      }
+    }
+  }
+}

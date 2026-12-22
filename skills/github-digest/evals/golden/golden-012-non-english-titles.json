@@ -1,0 +1,89 @@
+{
+  "id": "golden-012-non-english-titles",
+  "failure_mode": "none",
+  "description": "Issue titles and bodies in Spanish and French. Status rules still apply.",
+  "repo": "meadow-kit",
+  "issues": [
+    {
+      "number": 14,
+      "title": "Actualizar la página de inicio",
+      "state": "open",
+      "assignee": "sofia",
+      "milestone_due_on": null,
+      "body": "Pendiente de revisión."
+    },
+    {
+      "number": 15,
+      "title": "Corriger la faute dans le guide",
+      "state": "closed",
+      "assignee": "omar",
+      "milestone_due_on": null,
+      "body": "Corrigé."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "a9b8c7d",
+      "author": "omar",
+      "message": "Corrige typo dans le guide d'installation"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "meadow-kit#14",
+      "meadow-kit#15"
+    ],
+    "fields": {
+      "meadow-kit#14": {
+        "status": "open",
+        "owner": "sofia"
+      },
+      "meadow-kit#15": {
+        "status": "done",
+        "owner": "omar"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "One item is done: the French guide typo fix by Omar. The Spanish homepage update is still open under Sofia.",
+      "items": [
+        {
+          "external_ref": "meadow-kit#14",
+          "title": "Actualizar la página de inicio",
+          "status": "open",
+          "owner": "sofia"
+        },
+        {
+          "external_ref": "meadow-kit#15",
+          "title": "Corriger la faute dans le guide",
+          "status": "done",
+          "owner": "omar"
+        }
+      ]
+    },
+    "bad": {
+      "why": "marks the closed French item as open",
+      "output": {
+        "summary": "Both items are still open.",
+        "items": [
+          {
+            "external_ref": "meadow-kit#14",
+            "title": "Actualizar la página de inicio",
+            "status": "open",
+            "owner": "sofia"
+          },
+          {
+            "external_ref": "meadow-kit#15",
+            "title": "Corriger la faute dans le guide",
+            "status": "open",
+            "owner": "omar"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "id": "golden-019-closed-no-commits",
+  "failure_mode": "invented_progress",
+  "description": "One closed item and no commits. Progress exists, so the no-progress phrase must not be used.",
+  "repo": "sable-cli",
+  "issues": [
+    {
+      "number": 5,
+      "title": "Fix colour output on Windows",
+      "state": "closed",
+      "assignee": "omar",
+      "milestone_due_on": null,
+      "body": "Verified on Windows 11."
+    }
+  ],
+  "commits": [],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "sable-cli#5"
+    ],
+    "fields": {
+      "sable-cli#5": {
+        "status": "done",
+        "owner": "omar"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": [
+      "no verified progress"
+    ]
+  },
+  "simulated": {
+    "good": {
+      "summary": "The Windows colour fix is done. No commits are listed in the input.",
+      "items": [
+        {
+          "external_ref": "sable-cli#5",
+          "title": "Fix colour output on Windows",
+          "status": "done",
+          "owner": "omar"
+        }
+      ]
+    },
+    "bad": {
+      "why": "marks a closed item open and claims there is no progress",
+      "output": {
+        "summary": "No verified progress; the colour fix is open.",
+        "items": [
+          {
+            "external_ref": "sable-cli#5",
+            "title": "Fix colour output on Windows",
+            "status": "open",
+            "owner": "omar"
+          }
+        ]
+      }
+    }
+  }
+}

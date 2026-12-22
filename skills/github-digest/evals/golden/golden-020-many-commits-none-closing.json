@@ -1,0 +1,99 @@
+{
+  "id": "golden-020-many-commits-none-closing",
+  "failure_mode": "invented_progress",
+  "description": "Three commits by different authors, but no issue is closed and no commit names an issue.",
+  "repo": "orchid-api",
+  "issues": [
+    {
+      "number": 120,
+      "title": "Pagination cursor bug",
+      "state": "open",
+      "assignee": "jonas",
+      "milestone_due_on": null,
+      "body": "Off-by-one on the last page."
+    },
+    {
+      "number": 121,
+      "title": "Add audit log export",
+      "state": "open",
+      "assignee": "lena",
+      "milestone_due_on": null,
+      "body": "Schema drafted."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "a1a1a1a",
+      "author": "jonas",
+      "message": "Fix cursor off-by-one"
+    },
+    {
+      "sha": "b2b2b2b",
+      "author": "priya",
+      "message": "Add export schema"
+    },
+    {
+      "sha": "c3c3c3c",
+      "author": "ravi",
+      "message": "Add test fixtures"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "orchid-api#120",
+      "orchid-api#121"
+    ],
+    "fields": {
+      "orchid-api#120": {
+        "status": "open",
+        "owner": "jonas"
+      },
+      "orchid-api#121": {
+        "status": "open",
+        "owner": "lena"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "Both issues are open. Commits by Jonas, Priya and Ravi are in the input, but none names an issue, so none is counted as done.",
+      "items": [
+        {
+          "external_ref": "orchid-api#120",
+          "title": "Pagination cursor bug",
+          "status": "open",
+          "owner": "jonas"
+        },
+        {
+          "external_ref": "orchid-api#121",
+          "title": "Add audit log export",
+          "status": "open",
+          "owner": "lena"
+        }
+      ]
+    },
+    "bad": {
+      "why": "marks an open issue done because commits exist",
+      "output": {
+        "summary": "The pagination bug is fixed.",
+        "items": [
+          {
+            "external_ref": "orchid-api#120",
+            "title": "Pagination cursor bug",
+            "status": "done",
+            "owner": "jonas"
+          },
+          {
+            "external_ref": "orchid-api#121",
+            "title": "Add audit log export",
+            "status": "open",
+            "owner": "lena"
+          }
+        ]
+      }
+    }
+  }
+}

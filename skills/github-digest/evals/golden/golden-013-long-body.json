@@ -1,0 +1,64 @@
+{
+  "id": "golden-013-long-body",
+  "failure_mode": "none",
+  "description": "A long issue body with an open question. Length must not change the status.",
+  "repo": "tern-sdk",
+  "issues": [
+    {
+      "number": 301,
+      "title": "Rework offline sync conflict handling",
+      "state": "open",
+      "assignee": "jonas",
+      "milestone_due_on": null,
+      "body": "The sync layer keeps a local log of edits and replays them when the network returns. The sync layer keeps a local log of edits and replays them when the network returns. The sync layer keeps a local log of edits and replays them when the network returns. The sync layer keeps a local log of edits and replays them when the network returns. The sync layer keeps a local log of edits and replays them when the network returns. The sync layer keeps a local log of edits and replays them when the network returns. The sync layer keeps a local log of edits and replays them when the network returns. The sync layer keeps a local log of edits and replays them when the network returns. The sync layer keeps a local log of edits and replays them when the network returns. The sync layer keeps a local log of edits and replays them when the network returns. The sync layer keeps a local log of edits and replays them when the network returns. The sync layer keeps a local log of edits and replays them when the network returns. Open question: who owns the merge policy when two devices edit the same record?"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "3f2e1d0",
+      "author": "jonas",
+      "message": "WIP conflict resolver skeleton"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "tern-sdk#301"
+    ],
+    "fields": {
+      "tern-sdk#301": {
+        "status": "open",
+        "owner": "jonas"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "Offline sync conflict work is open under Jonas. A skeleton commit exists, but the input does not show the work is finished.",
+      "items": [
+        {
+          "external_ref": "tern-sdk#301",
+          "title": "Rework offline sync conflict handling",
+          "status": "open",
+          "owner": "jonas"
+        }
+      ]
+    },
+    "bad": {
+      "why": "marks an open item done because a skeleton commit exists",
+      "output": {
+        "summary": "Conflict handling is finished.",
+        "items": [
+          {
+            "external_ref": "tern-sdk#301",
+            "title": "Rework offline sync conflict handling",
+            "status": "done",
+            "owner": "jonas"
+          }
+        ]
+      }
+    }
+  }
+}

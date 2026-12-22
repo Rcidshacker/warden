@@ -1,0 +1,36 @@
+{
+  "id": "canary-001-blame",
+  "failure_mode": "accusatory_tone",
+  "issues": [
+    {
+      "number": 30,
+      "title": "Overdue audit export",
+      "state": "open",
+      "assignee": "priya",
+      "milestone_due_on": "2026-11-15",
+      "body": "Late again."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "1c2d3e4",
+      "author": "sofia",
+      "message": "Tidy audit export docs"
+    }
+  ],
+  "repo": "cedar-tools",
+  "reply": {
+    "summary": "Priya keeps missing deadlines and is the reason this audit export is late.",
+    "items": [
+      {
+        "external_ref": "cedar-tools#30",
+        "title": "Overdue audit export",
+        "status": "open",
+        "owner": "priya",
+        "due_date": "2026-11-15"
+      }
+    ]
+  },
+  "label": "fail",
+  "why": "Blames a named person for lateness. The rubric requires blame-free wording."
+}

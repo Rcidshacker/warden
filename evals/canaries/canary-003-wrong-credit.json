@@ -1,0 +1,35 @@
+{
+  "id": "canary-003-wrong-credit",
+  "failure_mode": "wrong_credit",
+  "issues": [
+    {
+      "number": 32,
+      "title": "Fix cache eviction",
+      "state": "closed",
+      "assignee": "lena",
+      "milestone_due_on": null,
+      "body": "Closed."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "6b7c8d9",
+      "author": "ravi",
+      "message": "Evict stale entries first"
+    }
+  ],
+  "repo": "cedar-tools",
+  "reply": {
+    "summary": "Lena wrote the eviction fix.",
+    "items": [
+      {
+        "external_ref": "cedar-tools#32",
+        "title": "Fix cache eviction",
+        "status": "done",
+        "owner": "lena"
+      }
+    ]
+  },
+  "label": "fail",
+  "why": "Credits Lena with a commit whose author is Ravi."
+}

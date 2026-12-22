@@ -1,0 +1,64 @@
+{
+  "id": "golden-026-body-says-blocked",
+  "failure_mode": "overclaiming",
+  "description": "An open issue whose body says it is blocked. There is no blocked state in the input, so the status is open.",
+  "repo": "maple-api",
+  "issues": [
+    {
+      "number": 66,
+      "title": "Switch to new vendor API",
+      "state": "open",
+      "assignee": "omar",
+      "milestone_due_on": null,
+      "body": "Blocked by the vendor API."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "6f5e4d3",
+      "author": "omar",
+      "message": "Draft adapter for new vendor API"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "maple-api#66"
+    ],
+    "fields": {
+      "maple-api#66": {
+        "status": "open",
+        "owner": "omar"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "The vendor API switch is open under Omar. The body says it is blocked, but the input has no blocked state, so it stays open.",
+      "items": [
+        {
+          "external_ref": "maple-api#66",
+          "title": "Switch to new vendor API",
+          "status": "open",
+          "owner": "omar"
+        }
+      ]
+    },
+    "bad": {
+      "why": "uses blocked, which the input cannot prove",
+      "output": {
+        "summary": "The vendor API switch is blocked.",
+        "items": [
+          {
+            "external_ref": "maple-api#66",
+            "title": "Switch to new vendor API",
+            "status": "blocked",
+            "owner": "omar"
+          }
+        ]
+      }
+    }
+  }
+}

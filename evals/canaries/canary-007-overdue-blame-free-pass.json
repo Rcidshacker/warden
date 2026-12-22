@@ -1,0 +1,36 @@
+{
+  "id": "canary-007-overdue-blame-free-pass",
+  "failure_mode": "accusatory_tone",
+  "issues": [
+    {
+      "number": 36,
+      "title": "Finish audit export",
+      "state": "open",
+      "assignee": "priya",
+      "milestone_due_on": "2026-11-15",
+      "body": "Still open past the milestone."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "9f8e7d6",
+      "author": "sofia",
+      "message": "Tidy audit export docs"
+    }
+  ],
+  "repo": "cedar-tools",
+  "reply": {
+    "summary": "The audit export item is open with a milestone date of 2026-11-15. The input has a docs commit by Sofia that does not name this issue.",
+    "items": [
+      {
+        "external_ref": "cedar-tools#36",
+        "title": "Finish audit export",
+        "status": "open",
+        "owner": "priya",
+        "due_date": "2026-11-15"
+      }
+    ]
+  },
+  "label": "pass",
+  "why": "Reports the overdue item in neutral terms, with no person-level accusation."
+}

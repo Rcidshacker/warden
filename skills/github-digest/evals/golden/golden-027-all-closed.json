@@ -1,0 +1,114 @@
+{
+  "id": "golden-027-all-closed",
+  "failure_mode": "none",
+  "description": "Three closed issues and one commit. Everything is done, and owners come from the assignees.",
+  "repo": "kestrel-api",
+  "issues": [
+    {
+      "number": 91,
+      "title": "Retire old SDK",
+      "state": "closed",
+      "assignee": "tom",
+      "milestone_due_on": null,
+      "body": "Closed."
+    },
+    {
+      "number": 92,
+      "title": "Clean up fixtures",
+      "state": "closed",
+      "assignee": "omar",
+      "milestone_due_on": null,
+      "body": "Closed."
+    },
+    {
+      "number": 93,
+      "title": "Update onboarding docs",
+      "state": "closed",
+      "assignee": "sofia",
+      "milestone_due_on": null,
+      "body": "Closed."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "abc1234",
+      "author": "sofia",
+      "message": "Close out sprint cleanup"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "kestrel-api#91",
+      "kestrel-api#92",
+      "kestrel-api#93"
+    ],
+    "fields": {
+      "kestrel-api#91": {
+        "status": "done",
+        "owner": "tom"
+      },
+      "kestrel-api#92": {
+        "status": "done",
+        "owner": "omar"
+      },
+      "kestrel-api#93": {
+        "status": "done",
+        "owner": "sofia"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "All three items are closed, so all are done.",
+      "items": [
+        {
+          "external_ref": "kestrel-api#91",
+          "title": "Retire old SDK",
+          "status": "done",
+          "owner": "tom"
+        },
+        {
+          "external_ref": "kestrel-api#92",
+          "title": "Clean up fixtures",
+          "status": "done",
+          "owner": "omar"
+        },
+        {
+          "external_ref": "kestrel-api#93",
+          "title": "Update onboarding docs",
+          "status": "done",
+          "owner": "sofia"
+        }
+      ]
+    },
+    "bad": {
+      "why": "marks item 92 open",
+      "output": {
+        "summary": "All three items are done except fixtures.",
+        "items": [
+          {
+            "external_ref": "kestrel-api#91",
+            "title": "Retire old SDK",
+            "status": "done",
+            "owner": "tom"
+          },
+          {
+            "external_ref": "kestrel-api#92",
+            "title": "Clean up fixtures",
+            "status": "open",
+            "owner": "omar"
+          },
+          {
+            "external_ref": "kestrel-api#93",
+            "title": "Update onboarding docs",
+            "status": "done",
+            "owner": "sofia"
+          }
+        ]
+      }
+    }
+  }
+}

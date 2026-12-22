@@ -1,0 +1,82 @@
+{
+  "id": "golden-002-no-progress-open-only",
+  "failure_mode": "no_progress",
+  "description": "Two open issues, no commits and no closed issues. The summary must say there is no verified progress.",
+  "repo": "lantern-api",
+  "issues": [
+    {
+      "number": 12,
+      "title": "Add rate limit headers",
+      "state": "open",
+      "assignee": "meera",
+      "milestone_due_on": null,
+      "body": "Draft started, no pull request yet."
+    },
+    {
+      "number": 13,
+      "title": "Document webhook retries",
+      "state": "open",
+      "assignee": null,
+      "milestone_due_on": null,
+      "body": "Needs a decision on the retry count."
+    }
+  ],
+  "commits": [],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "lantern-api#12",
+      "lantern-api#13"
+    ],
+    "fields": {
+      "lantern-api#12": {
+        "status": "open",
+        "owner": "meera"
+      },
+      "lantern-api#13": {
+        "status": "open"
+      }
+    },
+    "summary_must_match": [
+      "no verified progress"
+    ],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "No verified progress: both items are open and the input has no commits.",
+      "items": [
+        {
+          "external_ref": "lantern-api#12",
+          "title": "Add rate limit headers",
+          "status": "open",
+          "owner": "meera"
+        },
+        {
+          "external_ref": "lantern-api#13",
+          "title": "Document webhook retries",
+          "status": "open"
+        }
+      ]
+    },
+    "bad": {
+      "why": "marks an open issue done and drops the required phrase",
+      "output": {
+        "summary": "Rate limit headers are shipped.",
+        "items": [
+          {
+            "external_ref": "lantern-api#12",
+            "title": "Add rate limit headers",
+            "status": "done",
+            "owner": "meera"
+          },
+          {
+            "external_ref": "lantern-api#13",
+            "title": "Document webhook retries",
+            "status": "open"
+          }
+        ]
+      }
+    }
+  }
+}

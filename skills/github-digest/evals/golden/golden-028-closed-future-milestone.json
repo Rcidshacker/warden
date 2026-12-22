@@ -1,0 +1,67 @@
+{
+  "id": "golden-028-closed-future-milestone",
+  "failure_mode": "none",
+  "description": "A closed item with a milestone date in the future. The date is copied as it is.",
+  "repo": "delta-forms",
+  "issues": [
+    {
+      "number": 12,
+      "title": "Add signature field",
+      "state": "closed",
+      "assignee": "priya",
+      "milestone_due_on": "2027-06-30",
+      "body": "Shipped early."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "5c4b3a2",
+      "author": "priya",
+      "message": "Add signature field"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "delta-forms#12"
+    ],
+    "fields": {
+      "delta-forms#12": {
+        "status": "done",
+        "owner": "priya",
+        "due_date": "2027-06-30"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "The signature field is done, under Priya. Its milestone date was 2027-06-30.",
+      "items": [
+        {
+          "external_ref": "delta-forms#12",
+          "title": "Add signature field",
+          "status": "done",
+          "owner": "priya",
+          "due_date": "2027-06-30"
+        }
+      ]
+    },
+    "bad": {
+      "why": "changes the due date",
+      "output": {
+        "summary": "Signature field done, due 2027-06-01.",
+        "items": [
+          {
+            "external_ref": "delta-forms#12",
+            "title": "Add signature field",
+            "status": "done",
+            "owner": "priya",
+            "due_date": "2027-06-01"
+          }
+        ]
+      }
+    }
+  }
+}

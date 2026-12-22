@@ -1,0 +1,55 @@
+{
+  "id": "golden-029-closed-empty-body-no-owner",
+  "failure_mode": "missing_data",
+  "description": "A closed item with an empty body and no assignee, and no commits. Closed means done.",
+  "repo": "tern-api",
+  "issues": [
+    {
+      "number": 3,
+      "title": "Old idea",
+      "state": "closed",
+      "assignee": null,
+      "milestone_due_on": null,
+      "body": ""
+    }
+  ],
+  "commits": [],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "tern-api#3"
+    ],
+    "fields": {
+      "tern-api#3": {
+        "status": "done"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "One closed item with no owner recorded. No commits are listed.",
+      "items": [
+        {
+          "external_ref": "tern-api#3",
+          "title": "Old idea",
+          "status": "done"
+        }
+      ]
+    },
+    "bad": {
+      "why": "reopens a closed item",
+      "output": {
+        "summary": "The old idea is still open.",
+        "items": [
+          {
+            "external_ref": "tern-api#3",
+            "title": "Old idea",
+            "status": "open"
+          }
+        ]
+      }
+    }
+  }
+}

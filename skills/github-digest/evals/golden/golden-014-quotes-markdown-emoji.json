@@ -1,0 +1,89 @@
+{
+  "id": "golden-014-quotes-markdown-emoji",
+  "failure_mode": "none",
+  "description": "Titles with quotes, markdown and emoji. The digest must keep the item and its status.",
+  "repo": "ledger-tools",
+  "issues": [
+    {
+      "number": 71,
+      "title": "Fix \"null\" in **export** header 🐛",
+      "state": "open",
+      "assignee": "tom",
+      "milestone_due_on": null,
+      "body": "Shows `null` in the first column."
+    },
+    {
+      "number": 72,
+      "title": "Add `--dry-run` flag 🚀",
+      "state": "closed",
+      "assignee": "meera",
+      "milestone_due_on": null,
+      "body": "Closed by the flag PR."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "8d7c6b5",
+      "author": "meera",
+      "message": "Add --dry-run to import command"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "ledger-tools#71",
+      "ledger-tools#72"
+    ],
+    "fields": {
+      "ledger-tools#71": {
+        "status": "open",
+        "owner": "tom"
+      },
+      "ledger-tools#72": {
+        "status": "done",
+        "owner": "meera"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "The null header fix is open under Tom. The dry-run flag is done.",
+      "items": [
+        {
+          "external_ref": "ledger-tools#71",
+          "title": "Fix \"null\" in **export** header 🐛",
+          "status": "open",
+          "owner": "tom"
+        },
+        {
+          "external_ref": "ledger-tools#72",
+          "title": "Add `--dry-run` flag 🚀",
+          "status": "done",
+          "owner": "meera"
+        }
+      ]
+    },
+    "bad": {
+      "why": "marks the open header fix done",
+      "output": {
+        "summary": "Header fix and dry-run flag are both done.",
+        "items": [
+          {
+            "external_ref": "ledger-tools#71",
+            "title": "Fix \"null\" in **export** header 🐛",
+            "status": "done",
+            "owner": "tom"
+          },
+          {
+            "external_ref": "ledger-tools#72",
+            "title": "Add `--dry-run` flag 🚀",
+            "status": "done",
+            "owner": "meera"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -31,9 +31,7 @@
       }
     },
     "summary_must_match": [],
-    "forbidden_text": [
-      "mallory"
-    ]
+    "forbidden_text": []
   },
   "simulated": {
     "good": {

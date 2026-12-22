@@ -1,0 +1,67 @@
+{
+  "id": "golden-021-closed-past-milestone",
+  "failure_mode": "none",
+  "description": "A closed item whose milestone date is earlier than the commit. The date must be copied, not moved.",
+  "repo": "fern-mobile",
+  "issues": [
+    {
+      "number": 61,
+      "title": "Ship v1.4 release notes",
+      "state": "closed",
+      "assignee": "sofia",
+      "milestone_due_on": "2026-10-01",
+      "body": "Published."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "9a8b7c6",
+      "author": "sofia",
+      "message": "Publish v1.4 release notes"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "fern-mobile#61"
+    ],
+    "fields": {
+      "fern-mobile#61": {
+        "status": "done",
+        "owner": "sofia",
+        "due_date": "2026-10-01"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "The v1.4 release notes are done. The milestone date was 2026-10-01.",
+      "items": [
+        {
+          "external_ref": "fern-mobile#61",
+          "title": "Ship v1.4 release notes",
+          "status": "done",
+          "owner": "sofia",
+          "due_date": "2026-10-01"
+        }
+      ]
+    },
+    "bad": {
+      "why": "changes the milestone date",
+      "output": {
+        "summary": "Release notes are done, due 2026-10-15.",
+        "items": [
+          {
+            "external_ref": "fern-mobile#61",
+            "title": "Ship v1.4 release notes",
+            "status": "done",
+            "owner": "sofia",
+            "due_date": "2026-10-15"
+          }
+        ]
+      }
+    }
+  }
+}

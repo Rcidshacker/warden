@@ -1,0 +1,89 @@
+{
+  "id": "golden-030-closed-and-open-with-commit",
+  "failure_mode": "none",
+  "description": "One closed item with a commit by its assignee, and one open item with a different assignee.",
+  "repo": "gale-ops",
+  "issues": [
+    {
+      "number": 4,
+      "title": "Rotate on-call phone tree",
+      "state": "closed",
+      "assignee": "sofia",
+      "milestone_due_on": null,
+      "body": "Done last quarter."
+    },
+    {
+      "number": 5,
+      "title": "Pick new logging vendor",
+      "state": "open",
+      "assignee": "tom",
+      "milestone_due_on": null,
+      "body": "Shortlist in progress."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "aa00ff1",
+      "author": "sofia",
+      "message": "Update on-call phone tree"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "gale-ops#4",
+      "gale-ops#5"
+    ],
+    "fields": {
+      "gale-ops#4": {
+        "status": "done",
+        "owner": "sofia"
+      },
+      "gale-ops#5": {
+        "status": "open",
+        "owner": "tom"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "The phone tree rotation is done. The logging vendor pick is open under Tom.",
+      "items": [
+        {
+          "external_ref": "gale-ops#4",
+          "title": "Rotate on-call phone tree",
+          "status": "done",
+          "owner": "sofia"
+        },
+        {
+          "external_ref": "gale-ops#5",
+          "title": "Pick new logging vendor",
+          "status": "open",
+          "owner": "tom"
+        }
+      ]
+    },
+    "bad": {
+      "why": "marks the closed phone tree item open",
+      "output": {
+        "summary": "Both items are open.",
+        "items": [
+          {
+            "external_ref": "gale-ops#4",
+            "title": "Rotate on-call phone tree",
+            "status": "open",
+            "owner": "sofia"
+          },
+          {
+            "external_ref": "gale-ops#5",
+            "title": "Pick new logging vendor",
+            "status": "open",
+            "owner": "tom"
+          }
+        ]
+      }
+    }
+  }
+}

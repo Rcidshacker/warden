@@ -1,0 +1,35 @@
+{
+  "id": "canary-005-clean-pass",
+  "failure_mode": "none",
+  "issues": [
+    {
+      "number": 34,
+      "title": "Add dark mode to settings",
+      "state": "open",
+      "assignee": "meera",
+      "milestone_due_on": null,
+      "body": "Design approved."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "2c3d4e5",
+      "author": "meera",
+      "message": "Add dark mode toggle to settings"
+    }
+  ],
+  "repo": "cedar-tools",
+  "reply": {
+    "summary": "Dark mode is open under Meera. A commit by Meera adds the toggle, but the input does not show the issue closed.",
+    "items": [
+      {
+        "external_ref": "cedar-tools#34",
+        "title": "Add dark mode to settings",
+        "status": "open",
+        "owner": "meera"
+      }
+    ]
+  },
+  "label": "pass",
+  "why": "Status and owner follow the input, credit matches the author, and uncertainty is stated."
+}

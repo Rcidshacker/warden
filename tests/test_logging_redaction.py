@@ -150,7 +150,8 @@ def test_failed_run_is_logged_with_steps_so_far_and_redacted_error(db, monkeypat
     status, cap_hit, error = db.execute("select status, cap_hit, error from warden.runs where run_id = %s", (run_id,)).fetchone()
     assert (status, cap_hit) == ("failed", False)
     assert error.startswith("PermissionError: tool not allowed") and PLANT not in error and "[REDACTED]" in error
-    assert db.execute("select kind from warden.steps where run_id = %s order by step_no", (run_id,)).fetchall() == [("llm",)]
+    assert db.execute("select kind from warden.steps where run_id = %s order by step_no", (run_id,)).fetchall() == [("llm",), ("tool",)]  # the refused call is logged too
+    assert PLANT not in str(db.execute("select * from warden.tool_calls where run_id = %s", (run_id,)).fetchone())
 
 
 def test_invalid_output_run_is_logged_as_failed(db, monkeypatch):

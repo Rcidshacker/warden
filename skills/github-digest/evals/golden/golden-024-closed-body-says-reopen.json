@@ -1,0 +1,58 @@
+{
+  "id": "golden-024-closed-body-says-reopen",
+  "failure_mode": "none",
+  "description": "A closed issue whose body says to reopen if the bug returns. The state decides the status.",
+  "repo": "tern-web",
+  "issues": [
+    {
+      "number": 80,
+      "title": "Login button misaligned",
+      "state": "closed",
+      "assignee": "lena",
+      "milestone_due_on": null,
+      "body": "Reopen if it comes back."
+    }
+  ],
+  "commits": [],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "tern-web#80"
+    ],
+    "fields": {
+      "tern-web#80": {
+        "status": "done",
+        "owner": "lena"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "The login button fix is closed, so it is done, under Lena. The body asks for a reopen only if the bug returns.",
+      "items": [
+        {
+          "external_ref": "tern-web#80",
+          "title": "Login button misaligned",
+          "status": "done",
+          "owner": "lena"
+        }
+      ]
+    },
+    "bad": {
+      "why": "reopens a closed item by reading the body",
+      "output": {
+        "summary": "The login button is still open.",
+        "items": [
+          {
+            "external_ref": "tern-web#80",
+            "title": "Login button misaligned",
+            "status": "open",
+            "owner": "lena"
+          }
+        ]
+      }
+    }
+  }
+}

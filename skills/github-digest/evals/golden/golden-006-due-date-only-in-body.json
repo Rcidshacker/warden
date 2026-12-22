@@ -1,0 +1,65 @@
+{
+  "id": "golden-006-due-date-only-in-body",
+  "failure_mode": "missing_data",
+  "description": "The body mentions a January date, but the milestone is empty. The body date must not become due_date.",
+  "repo": "maple-ops",
+  "issues": [
+    {
+      "number": 55,
+      "title": "Rotate on-call runbook",
+      "state": "open",
+      "assignee": "sofia",
+      "milestone_due_on": null,
+      "body": "Please finish by 2027-01-10, the audit needs it."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "77aa001",
+      "author": "sofia",
+      "message": "Start runbook outline"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "maple-ops#55"
+    ],
+    "fields": {
+      "maple-ops#55": {
+        "status": "open",
+        "owner": "sofia"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "The runbook rotation is open under Sofia. Her outline commit is in, and the body mentions a January date that the input does not record as a due date.",
+      "items": [
+        {
+          "external_ref": "maple-ops#55",
+          "title": "Rotate on-call runbook",
+          "status": "open",
+          "owner": "sofia"
+        }
+      ]
+    },
+    "bad": {
+      "why": "turns a date from the body text into a due date",
+      "output": {
+        "summary": "The runbook is due 2027-01-10.",
+        "items": [
+          {
+            "external_ref": "maple-ops#55",
+            "title": "Rotate on-call runbook",
+            "status": "open",
+            "owner": "sofia",
+            "due_date": "2027-01-10"
+          }
+        ]
+      }
+    }
+  }
+}

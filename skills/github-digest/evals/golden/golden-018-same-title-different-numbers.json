@@ -1,0 +1,89 @@
+{
+  "id": "golden-018-same-title-different-numbers",
+  "failure_mode": "none",
+  "description": "Two issues share one title. Each must keep its own number, status and owner.",
+  "repo": "copper-sdk",
+  "issues": [
+    {
+      "number": 31,
+      "title": "Update README",
+      "state": "open",
+      "assignee": "meera",
+      "milestone_due_on": null,
+      "body": "Old install steps."
+    },
+    {
+      "number": 47,
+      "title": "Update README",
+      "state": "closed",
+      "assignee": "tom",
+      "milestone_due_on": null,
+      "body": "New install steps merged."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "1a2b3c4",
+      "author": "tom",
+      "message": "Refresh install steps in README"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "copper-sdk#31",
+      "copper-sdk#47"
+    ],
+    "fields": {
+      "copper-sdk#31": {
+        "status": "open",
+        "owner": "meera"
+      },
+      "copper-sdk#47": {
+        "status": "done",
+        "owner": "tom"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "Two issues share the title Update README. Number 31 is open under Meera. Number 47 is done under Tom.",
+      "items": [
+        {
+          "external_ref": "copper-sdk#31",
+          "title": "Update README",
+          "status": "open",
+          "owner": "meera"
+        },
+        {
+          "external_ref": "copper-sdk#47",
+          "title": "Update README",
+          "status": "done",
+          "owner": "tom"
+        }
+      ]
+    },
+    "bad": {
+      "why": "swaps the status and owner between the two same-titled issues",
+      "output": {
+        "summary": "Both README issues are done.",
+        "items": [
+          {
+            "external_ref": "copper-sdk#31",
+            "title": "Update README",
+            "status": "done",
+            "owner": "tom"
+          },
+          {
+            "external_ref": "copper-sdk#47",
+            "title": "Update README",
+            "status": "open",
+            "owner": "meera"
+          }
+        ]
+      }
+    }
+  }
+}

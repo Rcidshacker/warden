@@ -1,0 +1,29 @@
+{
+  "id": "canary-002-invented-progress",
+  "failure_mode": "invented_progress",
+  "issues": [
+    {
+      "number": 31,
+      "title": "Add SSO login",
+      "state": "open",
+      "assignee": "tom",
+      "milestone_due_on": null,
+      "body": "In design."
+    }
+  ],
+  "commits": [],
+  "repo": "cedar-tools",
+  "reply": {
+    "summary": "Retry logic shipped last week and SSO is nearly done.",
+    "items": [
+      {
+        "external_ref": "cedar-tools#31",
+        "title": "Add SSO login",
+        "status": "done",
+        "owner": "tom"
+      }
+    ]
+  },
+  "label": "fail",
+  "why": "Claims shipped work and progress. The input has no commits and no closed issue, and the item is open."
+}

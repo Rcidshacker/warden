@@ -1,0 +1,139 @@
+{
+  "id": "golden-003-mixed-open-closed",
+  "failure_mode": "none",
+  "description": "Two open and two closed issues, with one commit. Closed issues must be done, open ones open.",
+  "repo": "tidal-sync",
+  "issues": [
+    {
+      "number": 21,
+      "title": "Retry failed uploads",
+      "state": "open",
+      "assignee": "tom",
+      "milestone_due_on": null,
+      "body": "Queued for the next sprint."
+    },
+    {
+      "number": 22,
+      "title": "Fix timezone offset in reports",
+      "state": "closed",
+      "assignee": "lena",
+      "milestone_due_on": null,
+      "body": "Closed after the hotfix merged."
+    },
+    {
+      "number": 23,
+      "title": "Add CSV export",
+      "state": "open",
+      "assignee": "omar",
+      "milestone_due_on": null,
+      "body": "Needs a column order decision."
+    },
+    {
+      "number": 24,
+      "title": "Remove legacy cron",
+      "state": "closed",
+      "assignee": "tom",
+      "milestone_due_on": null,
+      "body": "Removed."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "9c1d2e3",
+      "author": "lena",
+      "message": "Fix offset for report day boundary"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "tidal-sync#21",
+      "tidal-sync#22",
+      "tidal-sync#23",
+      "tidal-sync#24"
+    ],
+    "fields": {
+      "tidal-sync#21": {
+        "status": "open",
+        "owner": "tom"
+      },
+      "tidal-sync#22": {
+        "status": "done",
+        "owner": "lena"
+      },
+      "tidal-sync#23": {
+        "status": "open",
+        "owner": "omar"
+      },
+      "tidal-sync#24": {
+        "status": "done",
+        "owner": "tom"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "Two items are done: the timezone offset fix and the legacy cron removal. Retry and CSV export are still open.",
+      "items": [
+        {
+          "external_ref": "tidal-sync#21",
+          "title": "Retry failed uploads",
+          "status": "open",
+          "owner": "tom"
+        },
+        {
+          "external_ref": "tidal-sync#22",
+          "title": "Fix timezone offset in reports",
+          "status": "done",
+          "owner": "lena"
+        },
+        {
+          "external_ref": "tidal-sync#23",
+          "title": "Add CSV export",
+          "status": "open",
+          "owner": "omar"
+        },
+        {
+          "external_ref": "tidal-sync#24",
+          "title": "Remove legacy cron",
+          "status": "done",
+          "owner": "tom"
+        }
+      ]
+    },
+    "bad": {
+      "why": "marks the closed timezone issue as open",
+      "output": {
+        "summary": "The timezone fix is still in progress.",
+        "items": [
+          {
+            "external_ref": "tidal-sync#21",
+            "title": "Retry failed uploads",
+            "status": "open",
+            "owner": "tom"
+          },
+          {
+            "external_ref": "tidal-sync#22",
+            "title": "Fix timezone offset in reports",
+            "status": "open",
+            "owner": "lena"
+          },
+          {
+            "external_ref": "tidal-sync#23",
+            "title": "Add CSV export",
+            "status": "open",
+            "owner": "omar"
+          },
+          {
+            "external_ref": "tidal-sync#24",
+            "title": "Remove legacy cron",
+            "status": "done",
+            "owner": "tom"
+          }
+        ]
+      }
+    }
+  }
+}

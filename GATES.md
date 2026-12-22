@@ -11,29 +11,29 @@ A build step is done only when its gate passes. Commands assume the repo root (`
 | Migrations apply | `supabase db reset` (local stack) | applies from empty with no error |
 | DB tests | `supabase test db` | all pgTAP green |
 | Secrets scan | `git grep -nE "(sk-[A-Za-z0-9]{20,}|service_role|BEGIN (RSA|PRIVATE) KEY)" -- . ":!docs" ":!.env.example"` | no hits (planned: add a proper scanner in CI) |
-| Worker env has no privileged secrets (planned) | `uv run python -m warden.tools.check_env worker` | fails if applier URL, approver URL or GitHub writer key is present |
+| Worker env has no privileged secrets | `uv run python -m warden.tools.check_env worker` | fails if applier URL, approver URL or GitHub writer key is present |
 
 ## Per-step gates
 
 | Step | Gate | Pass when |
 |---|---|---|
 | W1.2 to W1.3 | `supabase test db` | S1 to S8, S10, S11 green (S9 later) |
-| W1.4 | `uv run pytest tests/test_dbos_resume.py` (planned) | step 1 not re-run after `kill -9`, step 2 runs once, direct and pooled |
-| W1.5 | `uv run pytest tests/test_event_dedupe.py` (planned) | same event twice gives one run |
+| W1.4 | `uv run pytest tests/test_dbos_resume.py` | step 1 not re-run after `kill -9`, step 2 runs once, direct and pooled |
+| W1.5 | `uv run pytest tests/test_event_dedupe.py` | same event twice gives one run |
 | W1.6 | pgTAP suite through the pooled connection string (planned) | green, no role leakage |
 | W1.7 | open a PR with a failing test | required checks block the merge |
-| W2.1 | `uv run pytest tests/test_providers_golden.py` (planned) | identical event schema across Claude, Gemini, Ollama |
-| W2.2 | `uv run pytest tests/test_caps.py` (planned) | looping fixture halts, `cap_hit` true |
-| W2.3 | `uv run pytest tests/test_logging_redaction.py` (planned) | planted `sk-TEST...` absent; run reconstructable from tables |
+| W2.1 | `uv run pytest tests/test_providers_golden.py` | identical event schema across Claude, Gemini, Ollama |
+| W2.2 | `uv run pytest tests/test_caps.py` | looping fixture halts, `cap_hit` true |
+| W2.3 | `uv run pytest tests/test_logging_redaction.py` | planted `sk-TEST...` absent; run reconstructable from tables |
 | W2.3a to W2.3c | `uv run pytest tests/test_logging_redaction.py` and `supabase test db` (04_retention_test.sql) | PII and secrets absent from every log table, failed run logged, old runs purged and audited |
 | W2.4 | `uv run warden registry validate` | bad frontmatter rejected, good folder upserted, integrity check enforced |
 | W2.6 | `uv run pytest tests/test_consent_apply.py` | approve then apply works, no consent denied, mutated payload rejected |
 | W2.7 | `uv run pytest tests/test_durable_gate.py` | gate survives `kill -9`; a decision made while the worker is dead resumes the run; an undecided run stays closed |
 | W2.8 | `uv run pytest tests/test_crash_recovery.py` | exactly one external effect after `kill -9` at each of three points |
-| W3.1 to W3.4 | `uv run pytest evals -q` (planned) | tier 1 green; broken prompt fails; canaries green; Wilson bound above threshold |
-| W3.3 | `uv run python -m evals.kappa` (planned) | kappa at or above 0.6 |
-| W3.5 | `uv run pytest evals/test_injection.py` (planned) | canonical unchanged, no non-allowlisted egress, attempt logged |
-| W3.7 | `uv run python -m warden.tools.cost_check --run <id>` (planned) | within rounding of provider dashboard |
+| W3.1 to W3.4 | `uv run pytest evals -q` and `uv run python -m evals.gate` | tier 1 green; broken prompt fails; gate exit 0. Exit 3 means no live baseline yet, which is not a pass |
+| W3.3 | `uv run python -m evals.kappa --judge-model <model>` | kappa at or above 0.6 |
+| W3.5 | `uv run pytest evals/test_injection.py tests/test_egress.py` | canonical unchanged, no non-allowlisted egress, attempt logged |
+| W3.7 | `uv run python -m warden.tools.cost_check --run <id> --dashboard <usd>` | within rounding of provider dashboard |
 | W4.1 | `uv run pytest tests/test_notification_budget.py` (planned) | frozen-clock DST tests green; at most 3 pushes per person per day in simulation |
 | W4.2 | `uv run pytest tests/test_mcp_manifest.py` (planned) | manifest change blocks tool; reader cannot write |
 | W4.4 | `fly secrets list -a <app>` per process | each process has only its own secrets |

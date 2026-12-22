@@ -1,0 +1,95 @@
+{
+  "id": "golden-005-milestone-dates",
+  "failure_mode": "none",
+  "description": "Two issues on the same milestone with a date. The milestone date is the only due date that may appear.",
+  "repo": "orchid-cli",
+  "issues": [
+    {
+      "number": 7,
+      "title": "Ship shell completions",
+      "state": "open",
+      "assignee": "jonas",
+      "milestone_due_on": "2027-03-15",
+      "body": "Targets the 2.0 milestone."
+    },
+    {
+      "number": 8,
+      "title": "Drop Python 3.8 support",
+      "state": "closed",
+      "assignee": "jonas",
+      "milestone_due_on": "2027-03-15",
+      "body": "Merged."
+    }
+  ],
+  "commits": [
+    {
+      "sha": "f0e1d2c",
+      "author": "jonas",
+      "message": "Drop 3.8 from CI matrix"
+    }
+  ],
+  "samples": 1,
+  "expect": {
+    "required_refs": [
+      "orchid-cli#7",
+      "orchid-cli#8"
+    ],
+    "fields": {
+      "orchid-cli#7": {
+        "status": "open",
+        "owner": "jonas",
+        "due_date": "2027-03-15"
+      },
+      "orchid-cli#8": {
+        "status": "done",
+        "owner": "jonas",
+        "due_date": "2027-03-15"
+      }
+    },
+    "summary_must_match": [],
+    "forbidden_text": []
+  },
+  "simulated": {
+    "good": {
+      "summary": "Shell completions are open and due 2027-03-15. Dropping Python 3.8 is done, with the same milestone date.",
+      "items": [
+        {
+          "external_ref": "orchid-cli#7",
+          "title": "Ship shell completions",
+          "status": "open",
+          "owner": "jonas",
+          "due_date": "2027-03-15"
+        },
+        {
+          "external_ref": "orchid-cli#8",
+          "title": "Drop Python 3.8 support",
+          "status": "done",
+          "owner": "jonas",
+          "due_date": "2027-03-15"
+        }
+      ]
+    },
+    "bad": {
+      "why": "moves the due date to a date that is not in the input",
+      "output": {
+        "summary": "Both items are due 2027-03-01.",
+        "items": [
+          {
+            "external_ref": "orchid-cli#7",
+            "title": "Ship shell completions",
+            "status": "open",
+            "owner": "jonas",
+            "due_date": "2027-03-01"
+          },
+          {
+            "external_ref": "orchid-cli#8",
+            "title": "Drop Python 3.8 support",
+            "status": "done",
+            "owner": "jonas",
+            "due_date": "2027-03-15"
+          }
+        ]
+      }
+    }
+  }
+}
