@@ -28,6 +28,7 @@ def test_loading_the_model_library_reads_no_env_file(tmp_path):
     (["add-person", "Test", "Asia/Kolkata"], "REGISTRY"),
     (["baseline", "digest", "12.5", "--by", "test"], "APPROVER"),
     (["ledger", "report"], "APPROVER"),
+    (["rollback", "00000000-0000-0000-0000-000000000001"], "APPROVER"),
     (["ledger", "record", "00000000-0000-0000-0000-000000000001", "digest", "--review", "3"], "APPROVER"),
 ])
 def test_each_command_names_the_login_it_needs(monkeypatch, capsys, argv, login):

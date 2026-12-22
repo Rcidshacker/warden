@@ -13,7 +13,7 @@ import psycopg
 from pydantic import ValidationError
 
 from warden import ledger
-from warden.gate import apply, approve, reject, requeue
+from warden.gate import apply, approve, reject, requeue, rollback
 from warden.registry import case_problems, check_integrity, load_skill, skill_dirs, sync
 
 
@@ -136,6 +136,32 @@ def _decide(conn: psycopg.Connection, step, proposal_id: UUID) -> int:
     return 0
 
 
+def _rollback(conn: psycopg.Connection, proposal_id: UUID) -> int:
+    """Do it, take it back, show it and ask; then do it for good. So no lock is held while a person reads."""
+    try:
+        with conn.transaction(force_rollback=True):
+            plan = rollback(conn, proposal_id)
+        print("restores the work item:" if plan["to"] else "removes the work item, which Warden did not know before:")
+        for key in ("external_ref", "title", "status", "owner", "due_date"):
+            old, new = plan["from"][key], (plan["to"] or {}).get(key)
+            print(f"  {json.dumps(key)}: {json.dumps(old)}" + ("" if old == new else f" -> {json.dumps(new)}"))
+        print(f"on GitHub: {plan['github_note'] or 'puts back ' + json.dumps(plan['github'])}")
+        try:
+            answer = input("roll back this change? [y/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() not in ("y", "yes"):
+            print("nothing done")
+            return 1
+        with conn.transaction():
+            rollback(conn, proposal_id)
+    except (psycopg.errors.NoDataFound, psycopg.errors.InvalidParameterValue) as e:
+        print(f"nothing done: {e.diag.message_primary}")
+        return 1
+    print("ok")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="warden")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -147,6 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("list", help="list proposals that are pending, or approved and not applied yet (approver login)")
     commands.add_parser("approve", help="show a proposal, then grant consent (approver login)").add_argument("id", type=UUID)
     commands.add_parser("reject", help="show a proposal, then reject it (approver login)").add_argument("id", type=UUID)
+    commands.add_parser("rollback", help="show how to undo an applied proposal, then undo it (approver login)").add_argument("id", type=UUID)
     commands.add_parser("apply", help="apply an approved proposal (applier login)").add_argument("id", type=UUID)
     commands.add_parser("requeue", help="retry a failed outbox row (applier login)").add_argument("id", type=UUID)
     replay_parser = commands.add_parser("replay", help="ask a model what was unclear in a logged run's prompt (worker login, read-only)")
@@ -177,6 +204,8 @@ def main(argv: list[str] | None = None) -> int:
         return _as_login("WARDEN_APPROVER_DATABASE_URL", _list)
     if args.command in ("approve", "reject"):
         return _as_login("WARDEN_APPROVER_DATABASE_URL", _decide, {"approve": approve, "reject": reject}[args.command], args.id)
+    if args.command == "rollback":
+        return _as_login("WARDEN_APPROVER_DATABASE_URL", _rollback, args.id)
     if args.command in ("apply", "requeue"):
         return _as_login("WARDEN_APPLIER_DATABASE_URL", _run, {"apply": apply, "requeue": requeue}[args.command], args.id)
     if args.command == "worker":

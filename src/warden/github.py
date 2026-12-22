@@ -210,6 +210,12 @@ class GitHubSender:
         if "assignee" in change:  # replaces all assignees: a work item has one owner
             del change["assignee"]
             change["assignees"] = [payload["owner"]] if payload["owner"] else []
+        # The old values, in the words of a payload, so that a rollback can put them back.
+        # shortcut: lost if a crash falls between this write and the outbox mark (the resend finds nothing to change),
+        # and only the first of several assignees is kept; store them before the write if either matters.
+        old_status = "open" if issue["state"] == "open" else "cancelled" if issue.get("state_reason") == "not_planned" else "done"
+        old = {"title": ("title", issue["title"]), "state": ("status", old_status), "assignees": ("owner", assigned[0] if assigned else None)}
+        replaced = dict(old[field] for field in change if field in old)
         if change:
             issue = _request(self.client, "PATCH", url, self.token(), json=change).json()
 
@@ -221,4 +227,5 @@ class GitHubSender:
             got = [a["login"].casefold() for a in issue.get("assignees") or []]
             if got != [a.casefold() for a in change["assignees"]]:
                 raise GitHubError(f"{ref}: GitHub did not set the assignee (can this user be assigned?)")
-        return {"external_ref": ref, "updated": sorted(change), "state": issue["state"], "not_synced": not_synced, "stale": stale}
+        return {"external_ref": ref, "updated": sorted(change), "state": issue["state"], "not_synced": not_synced, "stale": stale,
+                "replaced": replaced}

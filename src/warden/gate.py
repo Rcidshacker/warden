@@ -36,6 +36,11 @@ def apply(conn: psycopg.Connection, proposal_id: UUID) -> None:
     conn.execute("select warden.apply_proposal(%s)", (proposal_id,))
 
 
+def rollback(conn: psycopg.Connection, proposal_id: UUID) -> dict:
+    """Undo one applied proposal (approver login): canonical row, audit and outbox rows in one transaction, inside the database."""
+    return conn.execute("select warden.rollback_proposal(%s)", (proposal_id,)).fetchone()[0]
+
+
 def requeue(conn: psycopg.Connection, outbox_id: UUID) -> None:
     """Put a failed outbox row back in the queue (applier login)."""
     conn.execute("select warden.requeue_outbox(%s)", (outbox_id,))

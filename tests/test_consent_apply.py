@@ -18,8 +18,9 @@ import pytest
 from conftest import DB_URL
 from psycopg.types.json import Jsonb
 
+from warden import gate
 from warden.agents.github_digest import FixtureReader, run_digest
-from warden.cli import main
+from warden.cli import _rollback, main
 from warden.gate import apply, approve, dispatch_outbox, requeue
 from warden.github import GitHubSender
 from warden.registry import sync
@@ -163,6 +164,80 @@ def test_a_second_digest_may_replace_the_title_warden_wrote_before(db, caplog):
     applied(db, "o#1", "C", seen=seen)
     dispatch_outbox(db, sender)
     assert issue["title"] == "a person's title" and "changed outside Warden" in caplog.text
+
+
+def test_rollback_undoes_applied_changes_newest_first_here_and_on_github(db, monkeypatch, capsys):
+    ref = f"o#{uuid.uuid4().int % 10**9 + 1}"
+    issue = {"title": "on GitHub", "state": "open", "assignees": []}
+
+    def github(request):
+        if request.method == "PATCH":
+            issue.update(json.loads(request.content))
+        return httpx.Response(200, json=issue)
+
+    def item():
+        as_role(db, "warden_owner")
+        row = db.execute("select title from work.work_items where external_ref = %s", (ref,)).fetchone()
+        as_role(db, "warden_approver")
+        return row
+
+    def rollback(pid, answer="y"):
+        monkeypatch.setattr("builtins.input", lambda _: answer)
+        as_role(db, "warden_approver")
+        code = _rollback(db, pid)
+        as_role(db, "warden_applier")
+        return code, capsys.readouterr().out
+
+    sender = GitHubSender(lambda: "t", {"o": "org/o"}, httpx.Client(transport=httpx.MockTransport(github)))
+    seen = {"title": "on GitHub", "state": "open", "assignee": None}
+    first = applied(db, ref, "A", seen=seen)
+    code, out = rollback(first)
+    assert code == 1 and "not been sent" in out
+    second = applied(db, ref, "B", seen=seen)
+    dispatch_outbox(db, sender)
+    assert issue["title"] == "B"
+
+    code, out = rollback(first)
+    assert code == 1 and "newer" in out
+    code, out = rollback(second, answer="")
+    assert code == 1 and item() == ("B",) and '"title": "B" -> "A"' in out  # shown, declined, nothing written
+    code, out = rollback(second)
+    assert code == 0 and item() == ("A",)
+    as_role(db, "warden_applier")
+    dispatch_outbox(db, sender)
+    assert issue["title"] == "A"
+    code, out = rollback(first)
+    assert code == 0 and item() is None and "removes the work item" in out  # Warden did not know the item before
+    as_role(db, "warden_applier")
+    dispatch_outbox(db, sender)
+    assert issue["title"] == "on GitHub"
+
+
+def test_rollback_leaves_a_newer_github_edit_alone_and_never_writes_a_redacted_title(db):
+    issue = {"title": "ask asha@example.com", "state": "open", "assignees": []}
+
+    def github(request):
+        if request.method == "PATCH":
+            issue.update(json.loads(request.content))
+        return httpx.Response(200, json=issue)
+
+    sender = GitHubSender(lambda: "t", {"o": "org/o"}, httpx.Client(transport=httpx.MockTransport(github)))
+    pid = applied(db, "o#77", "A")
+    dispatch_outbox(db, sender)
+    as_role(db, "warden_approver")
+    assert "by hand" in gate.rollback(db, pid)["github_note"]  # the log holds the old title redacted
+    as_role(db, "warden_applier")
+    assert dispatch_outbox(db, sender) == 0 and issue["title"] == "A"
+
+    issue["title"] = "plain"
+    pid = applied(db, "o#77", "B")
+    dispatch_outbox(db, sender)
+    issue["title"] = "a person's title"
+    as_role(db, "warden_approver")
+    gate.rollback(db, pid)
+    as_role(db, "warden_applier")
+    dispatch_outbox(db, sender)
+    assert issue["title"] == "a person's title"
 
 
 @pytest.mark.parametrize("response", [{"at": datetime.datetime(2026, 1, 1)}, {"x": float("nan")}, {"x": "\ud800"}, {("a", 1): 1}])
