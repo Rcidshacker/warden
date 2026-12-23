@@ -188,3 +188,20 @@ One reviewer agent that had not written the code reviewed `warden rollback` (`a5
 | R-5 | Minor | The sender's response could name another work item; one redacted field dropped the whole reverse change; a title was wrongly `stale` after an owner-only rollback; the drill's rebuild ignored rollbacks; missing tests | repro or read | Fixed |
 
 Accepted limits: if the apply service dies between the GitHub write and the outbox mark, the old value is not recorded and the command says to check by hand; only the first of several replaced assignees comes back. Gates: ruff clean, pgTAP 197 of 197, pytest 376 passed and 1 skipped. Not checked: live GitHub, hosted Supabase. These fixes had no further independent review.
+
+# Event queue review (2026-12-23)
+
+One reviewer agent that had not written the code reviewed the uncommitted `warden emit` change (D51), by reading only. No Must finding.
+
+| # | Level | Finding | Evidence | Status |
+|---|---|---|---|---|
+| E-1 | Should | A repeat of an event whose run had failed all its tries answered "already known" with exit 0 | read, then a test, red without the fix | Fixed: it says the run failed and exits 1 |
+| E-2 | Should | `emit` pinned the workflow version, so raising `WORKFLOW_VERSION` would strand queued events | read, then a test, red without the fix | Fixed: a queued event carries no version |
+| E-3 | Should | A large backlog starts all at once and can run out of database connections | read, not reproduced | Accepted, recorded in D51 |
+| E-4 | Minor | The same event id with another repo is dropped | read | Accepted: ids must be unique across repos (D51 and the command help) |
+| E-5 | Minor | "nothing queued" could be false after a lost connection | read | Wording fixed |
+| E-6 | Minor | Tests could not tell a missing queue registration or an unfinished first run | read | Tests tightened |
+
+Not checked: connection limits, the hosted pooler, hosted Supabase, live GitHub, a live model. The fixes for E-1 to E-6 had no further independent review.
+
+Gates after the fixes, on a fresh `db reset`: ruff clean, registry valid, pgTAP 197 of 197, pytest 383 passed and 1 skipped (`no live baseline`), in two parts; `test_pooler_wall.py` was not run because it needs hosted logins.

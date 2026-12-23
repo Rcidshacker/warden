@@ -185,6 +185,9 @@ def main(argv: list[str] | None = None) -> int:
     replay_parser.add_argument("--model")
     replay_parser.add_argument("--allow-unpriced", action="store_true", help="run a model with no known price; the cost cap cannot trip")
     commands.add_parser("worker", help="run the agent worker process (worker login)")
+    emit = commands.add_parser("emit", help="queue one event: a digest of a repo (worker login)")
+    emit.add_argument("event_id", help="the sender's own id, unique across repos; the same id again queues nothing")
+    emit.add_argument("repo", help="a name from WARDEN_REPOS")
     commands.add_parser("apply-service", help="run the apply and dispatch process (applier login)")
     commands.add_parser("mcp", help="serve the read-only MCP tools over stdio (reader login)")
     commands.add_parser("mcp-approve", help="pin the current MCP tool manifests; review and commit the changed file")
@@ -214,6 +217,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "worker":
         from warden.processes import run_worker
         return run_worker()
+    if args.command == "emit":
+        from warden.processes import run_emit
+        return run_emit(args.event_id, args.repo)
     if args.command == "apply-service":
         from warden.processes import run_apply_service
         return run_apply_service()

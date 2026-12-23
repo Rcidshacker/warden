@@ -39,6 +39,7 @@ A build step is done only when its gate passes. Commands assume the repo root (`
 | W4.3 | `uv run pytest tests/test_ledger.py` | net range matches hand-computed numbers; no figure under 5 timed runs |
 | W4.4 | `uv run pytest tests/test_processes.py tests/test_deploy_config.py tests/test_github.py`; after a deploy also `check_env` inside each machine | killed worker finishes its digest once; each process has only its own secrets |
 | D50 | `supabase test db` (10_rollback_test.sql) and `uv run pytest tests/test_consent_apply.py` | only the approver can roll back; newest first; a hand edit or unsent change is refused; GitHub gets the old value back |
+| D51 | `uv run pytest tests/test_processes.py` | an event sent while the worker is down runs once; a repeat starts nothing; `kill -9` mid-run still ends in one finished run |
 | W4.6 | `uv run pytest tests/test_tabletop_drill.py` | grants deny, the run log shows the attempted tool call, restore matches |
 
 ## Release gate (before showing the project to anyone)

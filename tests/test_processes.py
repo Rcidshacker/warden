@@ -209,28 +209,48 @@ def worker(tmp_path):
             as_role(conn, "warden_owner")
             return conn.execute(query, (f"digest:{repo}:%",)).fetchall()
 
+    def event_runs(event_id):
+        with conn.transaction():
+            as_role(conn, "warden_owner")
+            return conn.execute("select run_id, status from warden.runs where trigger_event_id = %s", (f"event:{event_id}",)).fetchall()
+
+    def workflow_status(workflow_id):
+        with conn.transaction():
+            as_role(conn, "warden_worker")
+            row = conn.execute("select status from warden_dbos.workflow_status where workflow_uuid = %s", (workflow_id,)).fetchone()
+        return row and row[0]
+
     def owned_by_worker(query):
         with conn.transaction():
             as_role(conn, "warden_worker")
             return conn.execute(query, (f"digest:{repo}:%",)).fetchall()
 
-    yield types.SimpleNamespace(start=start, wait_for=wait_for, owned=owned, owned_by_worker=owned_by_worker, side=side)
+    yield types.SimpleNamespace(start=start, wait_for=wait_for, owned=owned, owned_by_worker=owned_by_worker, side=side,
+                                env=env, repo=repo,
+                                # only what emit reads: pytest prints the arguments of a failed assert
+                                emit_env={k: env[k] for k in ("WARDEN_WORKER_DATABASE_URL", "WARDEN_REPOS")}, event_runs=event_runs, workflow_status=workflow_status)
 
     for process, out in started:
         process.kill()
         process.wait(timeout=15)
         out.close()
-    runs = [r[0] for r in owned("select run_id from warden.runs where trigger_event_id like %s")]
+    events = f"event:{repo}%"
+    with conn.transaction():
+        as_role(conn, "warden_owner")
+        runs = [r[0] for r in conn.execute("select run_id from warden.runs where trigger_event_id like %s or trigger_event_id like %s",
+                                           (f"digest:{repo}:%", events))]
     with conn.transaction():
         as_role(conn, "warden_worker")
         if conn.execute("select to_regclass('warden_dbos.workflow_status')").fetchone()[0]:
-            conn.execute("delete from warden_dbos.workflow_status where workflow_uuid like %s or workflow_uuid = any(%s)",
-                         (f"digest:{repo}:%", [f"gate-{r}" for r in runs]))
+            conn.execute("delete from warden_dbos.workflow_status where workflow_uuid like %s or workflow_uuid like %s"
+                         " or workflow_uuid = any(%s)", (f"digest:{repo}:%", events, [f"gate-{r}" for r in runs]))
         as_role(conn, "warden_owner")
         for table in ("staging.proposals", "warden.tool_calls", "warden.llm_calls", "warden.steps", "warden.runs"):
             conn.execute(f"delete from {table} where run_id = any(%s)", (runs,))
         conn.execute("delete from warden.agents where name = any(%s)", (list(added),))
         as_role(conn, "warden_worker")
+        if conn.execute("select to_regclass('warden_dbos.queues')").fetchone()[0]:
+            conn.execute("delete from warden_dbos.queues where name = 'events'")  # so a worker that does not register it fails
         new = list(dbos_versions(conn) - versions)
         if new:
             conn.execute("delete from warden_dbos.application_versions where version_name = any(%s)", (new,))
@@ -285,3 +305,102 @@ def test_a_digest_stopped_by_a_cap_is_reported(worker):
     assert events.count("model") == 1
     assert next(e for e in events if e.startswith("notify")).startswith("notify action_needed capped:digest:")
     assert worker.owned("select status from warden.runs where trigger_event_id like %s") == [("cap_hit",)]
+
+
+def wait_for_run(worker, event_id, process, out, timeout=45):
+    """Wait until the event's run is committed and its approval notification is out."""
+    deadline = time.time() + timeout
+    while not (rows := worker.event_runs(event_id)):
+        if process.poll() is not None or time.time() > deadline:
+            out.seek(0)
+            pytest.fail(f"no run for event {event_id}:\n{out.read()[-3000:]}")
+        time.sleep(0.2)
+    worker.wait_for(f"run:{rows[0][0]}", process, out)
+
+
+def first_start_then_stop(worker):
+    """A first worker creates the DBOS tables and does today's digest, then is killed. So the event is sent while it is down."""
+    first, out = worker.start("serve")
+    worker.wait_for("notify", first, out)
+    first.kill()
+    first.wait(timeout=15)
+
+
+def wait_for_status(worker, event_id, status, process, out, timeout=45):
+    deadline = time.time() + timeout
+    while worker.workflow_status(f"event:{event_id}") != status:
+        if process.poll() is not None or time.time() > deadline:
+            out.seek(0)
+            pytest.fail(f"event {event_id} did not reach {status}:\n{out.read()[-3000:]}")
+        time.sleep(0.2)
+
+
+def models(worker):
+    return worker.side.read_text(encoding="utf-8").split("\n").count("model")
+
+
+def test_an_event_sent_while_the_worker_is_down_runs_once_and_a_repeat_starts_nothing(worker, capsys):
+    first_start_then_stop(worker)
+    event_id = f"{worker.repo}-down"
+    assert processes.run_emit(event_id, worker.repo, worker.emit_env) == 0
+    assert capsys.readouterr().out == f"queued event:{event_id}\n"
+    assert processes.run_emit(event_id, worker.repo, worker.emit_env) == 0  # a repeat while it still waits
+    assert "nothing queued" in capsys.readouterr().out
+
+    second, out = worker.start("serve")
+    wait_for_run(worker, event_id, second, out)  # the daily digest of this repo already ran, and the event still gets its own
+    wait_for_status(worker, event_id, "SUCCESS", second, out)
+    assert processes.run_emit(event_id, worker.repo, worker.emit_env) == 0  # a repeat after the run finished
+    assert "nothing queued" in capsys.readouterr().out
+    time.sleep(3)  # several queue polls
+    assert [status for _, status in worker.event_runs(event_id)] == ["succeeded"]
+    assert models(worker) == 2  # the daily digest and the one event
+
+
+def test_an_event_survives_kill_9_in_the_middle_of_its_run(worker):
+    first_start_then_stop(worker)
+    event_id = f"{worker.repo}-killed"
+    assert processes.run_emit(event_id, worker.repo, worker.emit_env) == 0
+
+    hanging, out = worker.start("hang-model")
+    deadline = time.time() + 45
+    while models(worker) < 2:
+        assert hanging.poll() is None and time.time() < deadline, "the event did not reach the model"
+        time.sleep(0.2)
+    hanging.kill()  # kill -9: no cleanup
+    hanging.wait(timeout=15)
+
+    second, out = worker.start("serve")
+    wait_for_run(worker, event_id, second, out)
+    assert [status for _, status in worker.event_runs(event_id)] == ["succeeded"]
+    assert models(worker) == 3  # the killed call is made again (D29)
+
+
+def test_a_repeat_of_an_event_that_failed_for_good_says_so(worker, capsys):
+    first_start_then_stop(worker)
+    event_id = f"{worker.repo}-failed"
+    assert processes.run_emit(event_id, worker.repo, worker.emit_env) == 0
+    failing, out = worker.start("fail")
+    wait_for_status(worker, event_id, "ERROR", failing, out)
+    capsys.readouterr()
+    assert processes.run_emit(event_id, worker.repo, worker.emit_env) == 1
+    assert "failed" in capsys.readouterr().out
+
+
+def test_an_event_still_waiting_survives_a_new_workflow_version(worker):
+    first_start_then_stop(worker)
+    event_id = f"{worker.repo}-deploy"
+    assert processes.run_emit(event_id, worker.repo, worker.emit_env) == 0
+    redeployed, out = worker.start("serve-new-version")
+    wait_for_run(worker, event_id, redeployed, out)
+
+
+@pytest.mark.parametrize(("event_id", "repo", "message"), [
+    ("delivery-1", "other", "not in WARDEN_REPOS"),
+    ("two words", "sandbox", "event id"),
+    ("x" * 201, "sandbox", "event id"),
+])
+def test_emit_refuses_bad_input_before_it_touches_the_database(capsys, event_id, repo, message):
+    environ = {"WARDEN_WORKER_DATABASE_URL": "postgresql://nobody@127.0.0.1:1/postgres", "WARDEN_REPOS": "sandbox=example-org/sandbox"}
+    assert processes.run_emit(event_id, repo, environ) == 1
+    assert message in capsys.readouterr().out

@@ -109,6 +109,8 @@ def worker_pass(conn, repos, state):
 
 
 processes.worker_pass = worker_pass
+if MODE == "serve-new-version":
+    processes.WORKFLOW_VERSION = "2"  # the worker was redeployed with changed steps
 if MODE == "hang-after-run":
     after_run()
 elif MODE in ("die", "stop"):

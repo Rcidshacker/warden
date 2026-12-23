@@ -20,7 +20,7 @@ Not defended: a malicious engineer with owner access, a compromised Supabase acc
 |---|---|---|
 | `warden_owner` | NOLOGIN | Owns all Warden objects. Nobody logs in as it. |
 | `agent_<name>` | NOLOGIN, NOINHERIT | One per agent. No grants on `work.*` or `warden.consents`. Allowed: INSERT on `staging.proposals`, SELECT on explicit read views. |
-| `warden_worker` | LOGIN | Member of every `agent_*` role with SET allowed and INHERIT off. **Not** a member of `warden_applier`, `warden_approver` or `warden_owner`. |
+| `warden_worker` | LOGIN | Member of every `agent_*` role with SET allowed and INHERIT off. **Not** a member of `warden_applier`, `warden_approver` or `warden_owner`. `warden emit` uses this login (D51), so never give it to an outside event sender. |
 | `warden_applier` | LOGIN | EXECUTE on `warden.apply_proposal` and `warden.requeue_outbox`; SELECT on `warden.outbox` and UPDATE of its send-result columns only. Used by the apply service. |
 | `warden_approver` | LOGIN | EXECUTE on `warden.grant_consent`, `warden.reject_proposal`, `warden.rollback_proposal` (restores the state saved in `audit_log`, never a value passed in, D50) and `warden.proposal_preview` (one proposal beside its current work item), plus SELECT on `staging.proposals`. |
 | `warden_reader` | LOGIN | SELECT on MCP views only. |

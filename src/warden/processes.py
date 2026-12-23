@@ -6,6 +6,7 @@ load the GitHub sender.
 """
 import logging
 import os
+import re
 import signal
 import threading
 import time
@@ -15,7 +16,8 @@ from datetime import UTC, date, datetime
 from typing import NamedTuple
 
 import psycopg
-from dbos import DBOS, DBOSConfig, SetWorkflowID
+from dbos import DBOS, DBOSClient, DBOSConfig, SetWorkflowID
+from dbos._error import DBOSWorkflowIDInUseError
 
 from warden import egress
 from warden.gate import apply, dispatch_outbox
@@ -30,9 +32,12 @@ DBOS_SCHEMA = "warden_dbos"  # the only schema the worker login may create table
 # shortcut: one fixed id means exactly one worker process may run; give each its own stable id before running two.
 EXECUTOR_ID = "warden-worker"
 # DBOS recovers only runs of its own application version, which would otherwise follow the source code, so a deploy would
-# strand waiting approvals. Raise this only when the steps of `daily_digest` or `gate` change, and first deal with the
-# runs still waiting under the old version.
+# strand waiting approvals. Raise this only when the steps of `daily_digest`, `event_digest` or `gate` change, and first
+# deal with the runs still waiting under the old version. A queued event that has not started yet carries no version.
 WORKFLOW_VERSION = "1"  # nothing is deployed yet, so no waiting run has an older shape
+EVENT_QUEUE = "events"
+# An event id ends up in workflow ids, logs and notification titles.
+EVENT_ID = re.compile(r"[A-Za-z0-9._:-]{1,200}")
 POLL_S = 5.0
 RECONNECT_S = 10.0
 RETRY_WAITS_S = (60.0, 3600.0, 4 * 3600.0)  # between tries of a failed digest
@@ -81,19 +86,34 @@ def digest_workflow_id(repo: str, day: date) -> str:
 
 @DBOS.workflow()
 def daily_digest(repo: str, day: str) -> str:
-    event_id = digest_workflow_id(repo, date.fromisoformat(day))
+    return _run_digest(repo, digest_workflow_id(repo, date.fromisoformat(day)), f"digest of {day}", "that day")
+
+
+def event_workflow_id(event_id: str) -> str:
+    """The prefix keeps a sender from taking a daily digest's id and so suppressing it."""
+    return f"event:{event_id}"
+
+
+@DBOS.workflow()
+def event_digest(repo: str, event_id: str) -> str:
+    """One digest asked for by an event, taken from the queue."""
+    return _run_digest(repo, event_workflow_id(event_id), f"digest for event {event_id}", "this event")
+
+
+def _run_digest(repo: str, event_id: str, what: str, missing_for: str) -> str:
+    """The steps both workflows share, called from inside them."""
     for wait_s in (*RETRY_WAITS_S, None):  # a failed event may run again (D36); every try can cost one model call
         try:
             run_id, staged, capped = _digest_step(repo, event_id)
             break
         except Exception:
             if wait_s is None:
-                _notify_step(f"The {repo} digest of {day} failed {len(RETRY_WAITS_S) + 1} times. There is no digest for that day.",
+                _notify_step(f"The {repo} {what} failed {len(RETRY_WAITS_S) + 1} times. There is no digest for {missing_for}.",
                              f"failed:{event_id}")
                 raise
             DBOS.sleep(wait_s)  # durable: a restart waits only for the rest
     if capped:  # a finished run, so it is not tried again
-        _notify_step(f"The {repo} digest of {day} stopped at its cost or time cap. There is no digest for that day.", f"capped:{event_id}")
+        _notify_step(f"The {repo} {what} stopped at its cost or time cap. There is no digest for {missing_for}.", f"capped:{event_id}")
     elif start_gate(run_id, staged) is not None:
         _notify_step(f"The {repo} digest has {staged} proposal(s) waiting for a decision.", f"run:{run_id}")
     return run_id
@@ -223,6 +243,7 @@ def run_worker(environ: Mapping[str, str] = os.environ) -> int:
                               "executor_id": EXECUTOR_ID, "application_version": WORKFLOW_VERSION}
         DBOS(config=config)
         DBOS.launch()  # recovers this executor's pending runs of this workflow version
+        DBOS.register_queue(EVENT_QUEUE)  # no limit: a run that waits hours to retry would hold a slot
         state: dict = {}
         _serve(url, lambda conn: worker_pass(conn, repos, state), stop)
         DBOS.destroy()
@@ -233,6 +254,53 @@ def run_worker(environ: Mapping[str, str] = os.environ) -> int:
         log.critical("the worker failed and is exiting", exc_info=True)
         logging.shutdown()
         os._exit(1)
+
+
+def run_emit(event_id: str, repo: str, environ: Mapping[str, str] = os.environ) -> int:
+    """Put one event on the queue. The same event id again, also after its run has finished, adds nothing.
+
+    A repeat of an event whose run failed for good says so and exits 1: it takes a new event id to try again.
+    """
+    from warden.github import parse_repos
+
+    url = environ.get("WARDEN_WORKER_DATABASE_URL")
+    if not url:
+        print("WARDEN_WORKER_DATABASE_URL is not set")
+        return 2
+    try:
+        repos = parse_repos(environ.get("WARDEN_REPOS", ""))
+    except ValueError as exc:
+        print(f"FAIL WARDEN_REPOS: {exc}")
+        return 1
+    if repo not in repos:
+        print(f"nothing queued: repo {repo!r} is not in WARDEN_REPOS")
+        return 1
+    if not EVENT_ID.fullmatch(event_id):
+        print("nothing queued: an event id is 1 to 200 of the characters A-Z a-z 0-9 . _ : -")
+        return 1
+    workflow_id = event_workflow_id(event_id)
+    try:
+        client = DBOSClient(system_database_url=url, dbos_system_schema=DBOS_SCHEMA, application_name="warden-worker",
+                            retry_connection_errors=False)
+        try:
+            # no app_version: whichever worker version is current when the event is taken runs it
+            client.enqueue({"queue_name": EVENT_QUEUE, "workflow_name": event_digest.__name__, "workflow_id": workflow_id,
+                            "workflow_id_reuse_policy": "reject"}, repo, event_id)
+        except DBOSWorkflowIDInUseError:
+            (known,) = client.list_workflows(workflow_ids=[workflow_id], load_input=False, load_output=False)
+            if known.status in ("ERROR", "CANCELLED", "MAX_RECOVERY_ATTEMPTS_EXCEEDED"):
+                print(f"nothing queued: {workflow_id} already ran and failed. To try again, send a new event id.")
+                return 1
+            print(f"already known: {workflow_id}, nothing queued")
+            return 0
+        finally:
+            client.destroy()
+    except Exception as exc:  # noqa: BLE001  a database error can quote the login URL
+        print("FAIL could not confirm the event was queued (has the worker ever started?). Sending it again is safe."
+              f" {describe_error(exc)}")
+        return 1
+    print(f"queued {workflow_id}")
+    return 0
 
 
 def run_apply_service(environ: Mapping[str, str] = os.environ) -> int:
