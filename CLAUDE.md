@@ -28,6 +28,13 @@ Stack: Python 3.11+ (uv), Supabase Postgres, DBOS Transact, LiteLLM SDK, Pydanti
 12. **Never name the two hospitals** that have a signed agreement with Mitihar, in any file here.
 13. **Review every finished phase before the next one starts.** When a phase (a week in `docs/05-build-plan.md`) is done, run the review skills available in the session over all code written in it, then report the findings before fixing them. At minimum: `ponytail:ponytail-audit`, `ponytail:ponytail-review`, `/security-review` and `/code-review`. Add any other relevant skill that is installed. Record what was run and what it found in `docs/09-review-findings.md`, then fix and re-run the affected gates. Do not start the next phase until this is done. This is a per-phase review, so it does not conflict with rule 9 (no per-step loops).
 
+## ECC (workflow skills and hooks)
+
+ECC 2.2.3 is installed in `.claude/` (local only, not committed). The rules above win over any ECC skill, command or hook message.
+- Rule 9 stays in charge: do not run `verification-loop`, `council` or review agents after each step. Use them at most once, in the phase review of rule 13.
+- `GATES.md` decides when a step is done, and `docs/05-build-plan.md` stays the plan. ECC skills do not replace either.
+- When the file gate asks for facts before an edit, answer it briefly and retry. Do not disable it or work around it.
+
 ## How the user works
 
 Ruchit directs AI coding agents (Claude Code) and does not hand-type code. Prefer small, reviewable diffs, explicit file paths, and one clear next step. Windows 11, PowerShell for commands shown to the user. Python tooling is `uv`. Keep explanations plain and short.
@@ -53,7 +60,7 @@ Ruchit directs AI coding agents (Claude Code) and does not hand-type code. Prefe
 | `evals/` | Eval runner, gate, judge and judge-calibration canaries. The cases of an agent live in `skills/<agent>/evals/` (D37) |
 | `infra/` | Fly config. OpenTofu was cut (D41) |
 | `tests/` | Python unit and integration tests |
-| `.scratch/` | Local issue tracking and notes (per the root `CLAUDE.md`) |
+| `.scratch/` | Local issue tracking and notes |
 | `GATES.md` | Executable verification gates per build step |
 | `INCIDENTS.md` | Honest log of real failures |
 
