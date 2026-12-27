@@ -129,6 +129,9 @@ def _loop(model, messages, tools, output_model, tools_spec, max_turns, cost_cap_
         ))
         if halted := capped():
             return halted
+        finish = resp.choices[0].finish_reason
+        if finish in ("length", "content_filter"):  # cut off or refused: do not parse it or run its tool calls
+            raise RuntimeError(f"model stopped before finishing: {finish}")
         if not msg.tool_calls:
             output = output_model.model_validate_json(_strip_fence(msg.content or ""))
             events.append(Final(output=output.model_dump(mode="json")))

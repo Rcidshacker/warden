@@ -89,6 +89,18 @@ def test_timeout_at_the_cap_is_a_cap_hit(monkeypatch):
     assert r.cap_hit and r.events[-1].cap == "time"
 
 
+@pytest.mark.parametrize("finish", ["length", "content_filter"])
+def test_unfinished_reply_is_never_parsed(monkeypatch, finish):
+    def fake(**kw):
+        r = REAL_COMPLETION(model=kw["model"], messages=kw["messages"], mock_response='{"x": 1}')
+        r.choices[0].finish_reason = finish
+        return r
+    monkeypatch.setattr(litellm, "completion", fake)
+    with pytest.raises(RuntimeError, match=finish) as exc:
+        run_agent(MODEL, ASK, {}, Out)
+    assert [e.type for e in exc.value.events] == ["llm_call"]  # the call is still logged and costed
+
+
 def test_unpriced_model_is_refused_before_any_call(monkeypatch):
     seen = []
     monkeypatch.setattr(litellm, "completion", answers(seen=seen))
